@@ -2733,9 +2733,36 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         : group === 'cruise'
           ? 'Cruise Details'
           : 'Travel Services';
+    // Text column is identical for every row (imageLeft is always true,
+    // imageW is a fixed 219.8): hoisted so vehicle descriptions can be
+    // measured before pagination.
+    const textX = M + 11 + 219.8 + 20;
+    const textW = CONTENT_W - (textX - M) - 22;
+    const isVehicleGroup = group === 'vehicle';
+    // Vehicle descriptions render in full: measured up front (same font,
+    // size and width as drawn) so page heights and pagination account for
+    // wrapped multi-paragraph text. Other groups keep the fixed treatment.
+    const vehicleDescs: string[] = isVehicleGroup
+      ? rows.map(({ service }) => htmlToLines(service.description || service.notes).join('\n'))
+      : [];
+    const vehicleCardHs: number[] = isVehicleGroup
+      ? (() => {
+          doc.font('Body').fontSize(8.5);
+          return vehicleDescs.map((text) =>
+            Math.max(204, 108 + (text ? doc.heightOfString(text, { width: textW }) : 0) + 14),
+          );
+        })()
+      : [];
     const addServicePage = (cardsRemaining: number) => {
       const cardsOnPage = Math.min(3, cardsRemaining);
-      const contentBottom = 133 + cardsOnPage * 204;
+      const startIdx = rows.length - cardsRemaining;
+      const contentBottom = isVehicleGroup
+        ? 133 +
+          Array.from(
+            { length: cardsOnPage },
+            (_, k) => vehicleCardHs[startIdx + k] ?? 204,
+          ).reduce((sum, h) => sum + h, 0)
+        : 133 + cardsOnPage * 204;
       return addContentPage(
         servicesTitle,
         computePageHeight(contentBottom - PDF_TOP_MARGIN).pageHeight,
@@ -2790,8 +2817,6 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             align: 'center',
           },
         );
-      const textX = imageLeft ? imageX + imageW + 20 : M + 20;
-      const textW = CONTENT_W - (textX - M) - 22;
       doc
         .font('Bold')
         .fontSize(12)
@@ -2830,16 +2855,26 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           height: 18,
           size: 6.5,
         });
-      doc
-        .font('Body')
-        .fontSize(8.5)
-        .fillColor(MUTED)
-        .text(htmlToLines(service.description || service.notes).join(' '), textX, top + 108, {
-          width: textW,
-          height: 28,
-          ellipsis: true,
-        });
-      y = top + 204;
+      if (isVehicleGroup) {
+        // Complete saved description: wraps naturally onto as many lines as
+        // needed, never truncated and never ellipsized.
+        doc
+          .font('Body')
+          .fontSize(8.5)
+          .fillColor(MUTED)
+          .text(vehicleDescs[rowInGroup] ?? '', textX, top + 108, { width: textW });
+      } else {
+        doc
+          .font('Body')
+          .fontSize(8.5)
+          .fillColor(MUTED)
+          .text(htmlToLines(service.description || service.notes).join(' '), textX, top + 108, {
+            width: textW,
+            height: 28,
+            ellipsis: true,
+          });
+      }
+      y = top + (isVehicleGroup ? (vehicleCardHs[rowInGroup] ?? 204) : 204);
     }
   };
 
