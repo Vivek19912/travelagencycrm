@@ -25,6 +25,10 @@ import {
   type QuotationPdfDestinationExpert,
 } from '../src/modules/quotations/pdf.service.js';
 import { renderStylishQuotationPdf } from '../src/modules/quotations/stylish-pdf.service.js';
+import {
+  containedImageClip,
+  pdfImageDimensions,
+} from '../src/modules/quotations/stylish-pdf.service.js';
 import { renderBookingConfirmationPdf } from '../src/modules/bookings/booking-pdf.service.js';
 import {
   renderBookingInvoicePdf,
@@ -1129,6 +1133,67 @@ describe('PDF rendering with long content', () => {
         '<ul><li><p>First inclusion</p></li><li><p>🦖 Jurassic Park Rapids</p></li></ul>',
       ),
     ).toEqual(['• First inclusion', '• 🦖 Jurassic Park Rapids']);
+  });
+
+  describe('contain-fitted image clipping geometry', () => {
+    const box = { boxX: 10, boxY: 20, boxW: 219.8, boxH: 154, radius: 12 };
+    it('returns the box itself when aspects match', () => {
+      const clip = containedImageClip({ srcW: 2198, srcH: 1540, ...box });
+      expect(clip.x).toBeCloseTo(10, 6);
+      expect(clip.y).toBeCloseTo(20, 6);
+      expect(clip.width).toBeCloseTo(219.8, 6);
+      expect(clip.height).toBeCloseTo(154, 6);
+      expect(clip.radius).toBe(12);
+    });
+    it('letterboxes a wider photo and keeps it centered', () => {
+      const clip = containedImageClip({ srcW: 640, srcH: 360, ...box });
+      expect(clip.width).toBeCloseTo(219.8, 6);
+      expect(clip.height).toBeCloseTo(219.8 * (360 / 640), 6);
+      expect(clip.x).toBeCloseTo(10, 6);
+      expect(clip.y).toBeCloseTo(20 + (154 - 219.8 * (360 / 640)) / 2, 6);
+      expect(clip.radius).toBe(12);
+    });
+    it('pillarboxes a taller photo and keeps it centered', () => {
+      const clip = containedImageClip({ srcW: 480, srcH: 640, ...box });
+      expect(clip.height).toBeCloseTo(154, 6);
+      expect(clip.width).toBeCloseTo(154 * (480 / 640), 6);
+      expect(clip.x).toBeCloseTo(10 + (219.8 - 154 * (480 / 640)) / 2, 6);
+      expect(clip.y).toBeCloseTo(20, 6);
+      expect(clip.radius).toBe(12);
+    });
+    it('clamps the radius to the fitted size', () => {
+      const clip = containedImageClip({ srcW: 100, srcH: 100, boxX: 0, boxY: 0, boxW: 10, boxH: 10, radius: 12 });
+      expect(clip.radius).toBe(5);
+    });
+    it('falls back to the box for degenerate input', () => {
+      expect(containedImageClip({ srcW: 0, srcH: 100, ...box })).toEqual({
+        x: 10,
+        y: 20,
+        width: 219.8,
+        height: 154,
+        radius: 12,
+      });
+    });
+    it('reads PNG dimensions from the header', () => {
+      const header = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0);
+      header.writeUInt32BE(640, 16);
+      header.writeUInt32BE(480, 20);
+      expect(pdfImageDimensions(header)).toEqual({ width: 640, height: 480 });
+    });
+    it('reads JPEG dimensions from the SOF marker', () => {
+      const bytes = Buffer.from([
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
+        0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x01, 0xe0, 0x02,
+        0x80, 0x03, 0x01, 0x22, 0x00, 0xff, 0xd9,
+      ]);
+      expect(pdfImageDimensions(bytes)).toEqual({ width: 640, height: 480 });
+    });
+    it('returns null for unknown or truncated buffers', () => {
+      expect(pdfImageDimensions(Buffer.from([0x47, 0x49, 0x46]))).toBeNull();
+      expect(pdfImageDimensions(Buffer.alloc(0))).toBeNull();
+      expect(pdfImageDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xc0]))).toBeNull();
+    });
   });
 
   it('retains bold runs while flattening sightseeing editor HTML', () => {

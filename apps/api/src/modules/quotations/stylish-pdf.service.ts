@@ -378,6 +378,98 @@ const prepareStylishOverviewIcon = async (value: Buffer | null): Promise<Buffer 
 const clean = (value: unknown): string => String(value ?? '').trim();
 
 /**
+ * Natural pixel dimensions read synchronously from PNG/JPEG headers (no
+ * decoding). Null when the format is unsupported or the buffer is too short.
+ */
+export function pdfImageDimensions(value: Buffer): { width: number; height: number } | null {
+  const sane = (width: number, height: number): { width: number; height: number } | null =>
+    width > 0 && height > 0 && width <= 30000 && height <= 30000 ? { width, height } : null;
+  if (
+    value.length >= 24 &&
+    (value[0] ?? 0) === 0x89 &&
+    (value[1] ?? 0) === 0x50 &&
+    (value[2] ?? 0) === 0x4e &&
+    (value[3] ?? 0) === 0x47 &&
+    (value[4] ?? 0) === 0x0d &&
+    (value[5] ?? 0) === 0x0a &&
+    (value[6] ?? 0) === 0x1a &&
+    (value[7] ?? 0) === 0x0a
+  ) {
+    return sane(value.readUInt32BE(16), value.readUInt32BE(20));
+  }
+  if (value.length > 4 && (value[0] ?? 0) === 0xff && (value[1] ?? 0) === 0xd8) {
+    // JPEG: walk segments until a Start-Of-Frame marker carries dimensions.
+    let offset = 2;
+    while (offset + 4 <= value.length) {
+      if ((value[offset] ?? 0) !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = value[offset + 1] ?? 0;
+      if (marker === 0xff) {
+        offset += 1;
+        continue;
+      }
+      if (marker === 0xd9 || marker === 0xda) return null;
+      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      const length = value.readUInt16BE(offset + 2);
+      if (length < 2) return null;
+      const isSof =
+        marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isSof) {
+        if (length < 7 || offset + 2 + length > value.length) return null;
+        return sane(value.readUInt16BE(offset + 7), value.readUInt16BE(offset + 5));
+      }
+      offset += 2 + length;
+    }
+  }
+  return null;
+}
+
+export interface ContainedImageClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+/**
+ * Rounded-clip rect for contain-fitted content: the source (srcW x srcH)
+ * scaled to fit boxW x boxH and centered at (boxX, boxY), with the radius
+ * clamped to the fitted size. Degenerate input falls back to the box.
+ */
+export function containedImageClip(input: {
+  srcW: number;
+  srcH: number;
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  radius: number;
+}): ContainedImageClip {
+  const { srcW, srcH, boxX, boxY, boxW, boxH, radius } = input;
+  const clampRadius = (w: number, h: number): number =>
+    Math.max(0, Math.min(radius, w / 2, h / 2));
+  if (!(srcW > 0 && srcH > 0 && boxW > 0 && boxH > 0)) {
+    return { x: boxX, y: boxY, width: boxW, height: boxH, radius: clampRadius(boxW, boxH) };
+  }
+  const scale = Math.min(boxW / srcW, boxH / srcH);
+  const width = srcW * scale;
+  const height = srcH * scale;
+  return {
+    x: boxX + (boxW - width) / 2,
+    y: boxY + (boxH - height) / 2,
+    width,
+    height,
+    radius: clampRadius(width, height),
+  };
+}
+
+/**
  * Collapse a duplicated trailing word group in a resolved package name:
  * "Spiti Valley Tour Package Package" → "Spiti Valley Tour Package".
  * Version titles built as "<destination> Package for <customer>" duplicate
@@ -542,14 +634,43 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     height: number,
     mode: 'cover' | 'contain' = 'cover',
     radius = 14,
+    clipToContent = false,
   ): boolean => {
     if (!value) return false;
     let saved = false;
     try {
+      // Contain-fitted photos rarely fill the box: clip the actually
+      // rendered (centered, fitted) rect so the visible photo corners are
+      // rounded instead of the photo's own sharp edges showing inside the
+      // box clip. Unknown dimensions keep the legacy box clip.
+      let clipX = x;
+      let clipTop = top;
+      let clipW = width;
+      let clipH = height;
+      let clipRadius = radius;
+      if (clipToContent && mode === 'contain') {
+        const dims = pdfImageDimensions(value);
+        if (dims) {
+          const clip = containedImageClip({
+            srcW: dims.width,
+            srcH: dims.height,
+            boxX: x,
+            boxY: top,
+            boxW: width,
+            boxH: height,
+            radius,
+          });
+          clipX = clip.x;
+          clipTop = clip.y;
+          clipW = clip.width;
+          clipH = clip.height;
+          clipRadius = clip.radius;
+        }
+      }
       doc.save();
-      if (radius > 0)
-        doc.roundedRect(x, top, width, height, Math.min(radius, width / 2, height / 2));
-      else doc.rect(x, top, width, height);
+      if (clipRadius > 0)
+        doc.roundedRect(clipX, clipTop, clipW, clipH, Math.min(clipRadius, clipW / 2, clipH / 2));
+      else doc.rect(clipX, clipTop, clipW, clipH);
       doc.clip();
       saved = true;
       doc.image(value, x, top, {
@@ -2861,9 +2982,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         ? 'contain'
         : 'cover';
       // Vehicle photos use smooth rounded corners matching the approved
-      // mockup: explicitly clipped (not reliant on any shared default),
-      // same size/position/crop as before, no border or background.
-      const VEHICLE_IMAGE_RADIUS = 14;
+      // mockup: the clip follows the actually rendered (fitted) photo, not
+      // the fixed box, so every visible corner is rounded without cropping.
+      // Same size/position/crop as before, no border or background.
+      const VEHICLE_IMAGE_RADIUS = 12;
       if (
         !drawImage(
           input.images?.services?.[index],
@@ -2873,6 +2995,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           imageHeight,
           imageMode,
           group === 'vehicle' ? VEHICLE_IMAGE_RADIUS : undefined,
+          group === 'vehicle',
         )
       ) {
         doc.roundedRect(imageX, imageTop, imageW, imageHeight, 10).fill('#e5edf4');
