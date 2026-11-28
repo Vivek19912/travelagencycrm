@@ -2739,19 +2739,94 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     const textX = M + 11 + 219.8 + 20;
     const textW = CONTENT_W - (textX - M) - 22;
     const isVehicleGroup = group === 'vehicle';
-    // Vehicle descriptions render in full: measured up front (same font,
-    // size and width as drawn) so page heights and pagination account for
-    // wrapped multi-paragraph text. Other groups keep the fixed treatment.
-    const vehicleDescs: string[] = isVehicleGroup
-      ? rows.map(({ service }) => htmlToLines(service.description || service.notes).join('\n'))
-      : [];
-    const vehicleCardHs: number[] = isVehicleGroup
-      ? (() => {
+    // Vehicle pills stack vertically below the name (type, usage,
+    // duration); each present value gets its own pill, long text wraps
+    // inside its pill, and missing values leave no gap. Everything is
+    // measured up front (same fonts and widths as drawn) so page heights
+    // and pagination account for the real content. Other groups keep the
+    // fixed treatment.
+    const VEHICLE_PILL_GAP = 8;
+    const VEHICLE_DESC_GAP = 12;
+    const wrapPillLines = (text: string): string[] => {
+      doc.font('Bold').fontSize(6.5);
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines: string[] = [];
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (current && doc.widthOfString(candidate) > textW - 18) {
+          lines.push(current);
+          current = word;
+        } else current = candidate;
+      }
+      if (current) lines.push(current);
+      return lines;
+    };
+    // Single-line pills keep the exact previous heights; wrapped pills grow
+    // by 9pt per line with the same vertical padding.
+    const pillBlockH = (lines: string[], baseH: number): number =>
+      lines.length <= 1 ? baseH : lines.length * 9 + 10;
+    // Draws one vehicle pill (skipped entirely when the value is missing)
+    // and returns the cursor for the next row. Single-line pills reuse
+    // pill() exactly; longer text wraps inside the pill.
+    const drawVehiclePill = (
+      lines: string[],
+      pillY: number,
+      opts: { baseH: number; fill?: string; color?: string },
+    ): number => {
+      if (!lines.length) return pillY;
+      doc.font('Bold').fontSize(6.5);
+      if (lines.length === 1) {
+        pill(lines[0]!, textX, pillY, {
+          ...(opts.fill !== undefined ? { fill: opts.fill } : {}),
+          ...(opts.color !== undefined ? { color: opts.color } : {}),
+          height: opts.baseH,
+          size: 6.5,
+        });
+        return pillY + opts.baseH + VEHICLE_PILL_GAP;
+      }
+      const maxLine = lines.reduce((m, l) => Math.max(m, doc.widthOfString(l)), 0);
+      const w = Math.min(textW, maxLine + 18);
+      const h = lines.length * 9 + 10;
+      doc.save().roundedRect(textX, pillY, w, h, h / 2).fill(opts.fill ?? PALE_BLUE).restore();
+      lines.forEach((ln, i) => {
+        const lw = doc.widthOfString(ln);
+        doc
+          .fillColor(opts.color ?? NAVY)
+          .text(ln, textX + (w - lw) / 2, pillY + 5 + i * 9, { width: lw + 1, lineBreak: false });
+      });
+      return pillY + h + VEHICLE_PILL_GAP;
+    };
+    interface VehicleRowLayout {
+      typeLines: string[];
+      usageLines: string[];
+      durationLines: string[];
+      descText: string;
+      descY: number;
+      cardH: number;
+    }
+    const vehicleLayout: VehicleRowLayout[] = isVehicleGroup
+      ? rows.map(({ service }) => {
+          const typeLines = clean(service.city) ? wrapPillLines(clean(service.city)) : [];
+          const usageLines = clean(service.notes) ? wrapPillLines(clean(service.notes)) : [];
+          const durationLines = clean(service.duration) ? wrapPillLines(clean(service.duration)) : [];
           doc.font('Body').fontSize(8.5);
-          return vehicleDescs.map((text) =>
-            Math.max(204, 108 + (text ? doc.heightOfString(text, { width: textW }) : 0) + 14),
-          );
-        })()
+          const descText = htmlToLines(service.description || service.notes).join('\n');
+          const descH = descText ? doc.heightOfString(descText, { width: textW }) : 0;
+          let cy = 78;
+          if (typeLines.length) cy += pillBlockH(typeLines, 19) + VEHICLE_PILL_GAP;
+          if (usageLines.length) cy += pillBlockH(usageLines, 18) + VEHICLE_PILL_GAP;
+          if (durationLines.length) cy += pillBlockH(durationLines, 19) + VEHICLE_PILL_GAP;
+          const descY = cy + VEHICLE_DESC_GAP - VEHICLE_PILL_GAP;
+          return {
+            typeLines,
+            usageLines,
+            durationLines,
+            descText,
+            descY,
+            cardH: Math.max(204, descY + descH + 14),
+          };
+        })
       : [];
     const addServicePage = (cardsRemaining: number) => {
       const cardsOnPage = Math.min(3, cardsRemaining);
@@ -2760,7 +2835,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         ? 133 +
           Array.from(
             { length: cardsOnPage },
-            (_, k) => vehicleCardHs[startIdx + k] ?? 204,
+            (_, k) => vehicleLayout[startIdx + k]?.cardH ?? 204,
           ).reduce((sum, h) => sum + h, 0)
         : 133 + cardsOnPage * 204;
       return addContentPage(
@@ -2785,6 +2860,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       const imageMode = ['VEHICLE_TRANSFER', 'CRUISE'].includes(service.serviceType)
         ? 'contain'
         : 'cover';
+      // Vehicle photos use smooth rounded corners matching the approved
+      // mockup: explicitly clipped (not reliant on any shared default),
+      // same size/position/crop as before, no border or background.
+      const VEHICLE_IMAGE_RADIUS = 14;
       if (
         !drawImage(
           input.images?.services?.[index],
@@ -2793,6 +2872,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           imageW,
           imageHeight,
           imageMode,
+          group === 'vehicle' ? VEHICLE_IMAGE_RADIUS : undefined,
         )
       ) {
         doc.roundedRect(imageX, imageTop, imageW, imageHeight, 10).fill('#e5edf4');
@@ -2800,23 +2880,27 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       }
       const tabWidth = 92;
       const tabX = imageLeft ? imageX : imageX + imageW - tabWidth;
-      doc.roundedRect(tabX, top + 7, tabWidth, 22, 6).fill(NAVY);
-      doc
-        .font('Bold')
-        .fontSize(6.5)
-        .fillColor('#ffffff')
-        .text(
-          (service.serviceType === 'VEHICLE_TRANSFER'
-            ? service.taxCategory?.trim() || 'Transportation'
-            : serviceLabel(service.serviceType)
-          ).toUpperCase(),
-          tabX,
-          top + 15,
-          {
-            width: tabWidth,
-            align: 'center',
-          },
-        );
+      // The secondary category box is removed from Transportation listings;
+      // the main section heading above already names the section.
+      if (!isVehicleGroup) {
+        doc.roundedRect(tabX, top + 7, tabWidth, 22, 6).fill(NAVY);
+        doc
+          .font('Bold')
+          .fontSize(6.5)
+          .fillColor('#ffffff')
+          .text(
+            (service.serviceType === 'VEHICLE_TRANSFER'
+              ? service.taxCategory?.trim() || 'Transportation'
+              : serviceLabel(service.serviceType)
+            ).toUpperCase(),
+            tabX,
+            top + 15,
+            {
+              width: tabWidth,
+              align: 'center',
+            },
+          );
+      }
       doc
         .font('Bold')
         .fontSize(12)
@@ -2826,6 +2910,27 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           height: 30,
           ellipsis: true,
         });
+      if (isVehicleGroup) {
+        // Vehicle information order: name (above), then type, usage and
+        // duration pills stacked vertically, then the complete description.
+        // No labels, no icons; missing values leave no gap.
+        const lay = vehicleLayout[rowInGroup];
+        if (lay) {
+          let cy = top + 78;
+          cy = drawVehiclePill(lay.typeLines, cy, { baseH: 19 });
+          cy = drawVehiclePill(lay.usageLines, cy, { baseH: 18, fill: '#fff2d2', color: '#a16a00' });
+          cy = drawVehiclePill(lay.durationLines, cy, { baseH: 19 });
+          doc
+            .font('Body')
+            .fontSize(8.5)
+            .fillColor(MUTED)
+            .text(lay.descText, textX, top + lay.descY, { width: textW });
+          y = top + lay.cardH;
+        } else {
+          y = top + 204;
+        }
+        continue;
+      }
       // CRUISE: show room lines (joined) as primary cabin tag, duration as secondary tag
       const cruiseNightsVal = (service as unknown as { cruiseNights?: number | null }).cruiseNights;
       const cruiseRoomLinesVal = resolveCruiseRoomLines(service as unknown as Parameters<typeof resolveCruiseRoomLines>[0]);
@@ -2855,26 +2960,16 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           height: 18,
           size: 6.5,
         });
-      if (isVehicleGroup) {
-        // Complete saved description: wraps naturally onto as many lines as
-        // needed, never truncated and never ellipsized.
-        doc
-          .font('Body')
-          .fontSize(8.5)
-          .fillColor(MUTED)
-          .text(vehicleDescs[rowInGroup] ?? '', textX, top + 108, { width: textW });
-      } else {
-        doc
-          .font('Body')
-          .fontSize(8.5)
-          .fillColor(MUTED)
-          .text(htmlToLines(service.description || service.notes).join(' '), textX, top + 108, {
-            width: textW,
-            height: 28,
-            ellipsis: true,
-          });
-      }
-      y = top + (isVehicleGroup ? (vehicleCardHs[rowInGroup] ?? 204) : 204);
+      doc
+        .font('Body')
+        .fontSize(8.5)
+        .fillColor(MUTED)
+        .text(htmlToLines(service.description || service.notes).join(' '), textX, top + 108, {
+          width: textW,
+          height: 28,
+          ellipsis: true,
+        });
+      y = top + 204;
     }
   };
 

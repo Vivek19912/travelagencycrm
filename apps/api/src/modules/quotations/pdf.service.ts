@@ -565,6 +565,8 @@ export interface QuotationPdfInput {
       description: string | null;
       city: string | null;
       notes?: string | null;
+      /** Vehicle "Duration" free text, saved per service (Stylish Transportation). */
+      duration?: string | null;
       /** Customer-facing section title (used by Vehicle rows). */
       taxCategory?: string | null;
       quantity: unknown;
