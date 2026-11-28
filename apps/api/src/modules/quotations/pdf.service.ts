@@ -467,6 +467,14 @@ export interface QuotationPdfInput {
   consultant?: QuotationPdfConsultant | null;
   /** Resolved Destination Expert (server-side), when the quotation enables one. */
   destinationExpert?: QuotationPdfDestinationExpert | null;
+  /**
+   * PDF document title shown by native PDF viewers. When set, the viewer
+   * toolbar displays this instead of the version title; it always equals the
+   * filename the Download action saves, which the download-URL signer
+   * derives separately from the same value. Absent keeps the legacy
+   * version-title behaviour. Never affects page content, records or keys.
+   */
+  docTitle?: string | null;
   quotation: {
     quotationNumber: string;
     customerName: string;
@@ -1079,7 +1087,7 @@ export async function renderQuotationPdf(input: QuotationPdfInput): Promise<Buff
     // during body rendering stops at the footer boundary (never through it),
     // including on pages PDFKit creates itself mid-text.
     margins: { top: 0, right: 0, bottom: BOTTOM_M + FOOTER_H, left: 0 },
-    info: { Title: v.title },
+    info: { Title: input.docTitle ?? v.title },
   });
   doc.registerFont('Body', DEJAVU_SANS);
   doc.registerFont('Bold', DEJAVU_SANS_BOLD);

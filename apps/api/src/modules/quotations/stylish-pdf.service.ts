@@ -575,7 +575,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     compress: true,
     margin: 0,
     info: {
-      Title: input.version.title,
+      Title: input.docTitle ?? input.version.title,
       Author: input.company?.name ?? 'Travel CRM',
       Creator: input.company?.name ?? 'Travel CRM',
     },

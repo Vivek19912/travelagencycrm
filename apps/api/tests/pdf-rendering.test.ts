@@ -3815,3 +3815,75 @@ describe('PDF section reorder (single shared weblink order)', () => {
     }
   });
 });
+
+describe('PDF document title (native viewer toolbar)', () => {
+  // The browser native viewer shows the Info-dict Title. PDFKit stores it as
+  // an indirect object (/Title 52 0 R ... 52 0 obj (Title)); parse the
+  // literal with balanced parens so titles containing ( ) still resolve.
+  const literalAt = (raw: string, open: number): string | null => {
+    let out = '';
+    let depth = 0;
+    for (let i = open; i < raw.length; i += 1) {
+      const ch = raw[i] ?? '';
+      if (ch === '\\') {
+        out += raw[i + 1] ?? '';
+        i += 1;
+        continue;
+      }
+      if (ch === '(') {
+        if (depth > 0) out += ch;
+        depth += 1;
+        continue;
+      }
+      if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) return out;
+        out += ch;
+        continue;
+      }
+      if (depth > 0) out += ch;
+    }
+    return null;
+  };
+  const infoTitleOf = (buffer: Buffer): string | null => {
+    const raw = buffer.toString('latin1');
+    const ref = /\/Title\s+(\d+)\s+(\d+)\s+R/.exec(raw);
+    if (ref) {
+      const start = raw.indexOf(`${ref[1]} ${ref[2]} obj`);
+      if (start >= 0) {
+        const open = raw.indexOf('(', start);
+        if (open >= 0) return literalAt(raw, open);
+      }
+    }
+    const direct = /\/Title\s*\(/.exec(raw);
+    if (direct) return literalAt(raw, direct.index + direct[0].length - 1);
+    return null;
+  };
+  const minimalStylishInput = () => ({
+    company: footerEmptyCompanyForOverlap(),
+    quotation: quotationOverlap(),
+    version: baseVersionOverlap(),
+    images: { cover: PNG_1PX },
+  });
+  it('uses the version title when no docTitle is provided', async () => {
+    const pdf = await renderStylishQuotationPdf(minimalStylishInput());
+    expect(infoTitleOf(pdf)).toBe('Kerala Escape');
+  });
+  it('uses docTitle as the viewer title without changing visible text', async () => {
+    const base = minimalStylishInput();
+    const [withTitle, withoutTitle] = await Promise.all([
+      renderStylishQuotationPdf({ ...base, docTitle: 'Mira Shah Package.pdf' }),
+      renderStylishQuotationPdf(base),
+    ]);
+    expect(infoTitleOf(withTitle)).toBe('Mira Shah Package.pdf');
+    expect(infoTitleOf(withoutTitle)).toBe('Kerala Escape');
+    expect(pdfText(withTitle)).toBe(pdfText(withoutTitle));
+  });
+  it('classic renderer also honors docTitle', async () => {
+    const pdf = await renderQuotationPdf({
+      ...minimalStylishInput(),
+      docTitle: 'Mira Shah Package.pdf',
+    });
+    expect(infoTitleOf(pdf)).toBe('Mira Shah Package.pdf');
+  });
+});

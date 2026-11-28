@@ -4440,6 +4440,28 @@ export const quotationsService = {
       }
     }
 
+    // Meaningful filename: <number>-<customer>-v<version>[-stylish]-quotation.pdf.
+    // Weblink alone uses the customer-friendly `<customer>-quotation.pdf`.
+    // Computed before rendering so the native PDF viewer title (docTitle)
+    // is sourced from exactly this filename; the stored object key, document
+    // row and download naming below reuse the same value unchanged.
+    const customerSlug = quotation.customerName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const fileName = sanitizeFileName(
+      options.style === 'WEBLINK'
+        ? weblinkPdfFileName(quotation.customerName)
+        : `${quotation.quotationNumber}-${customerSlug ? `${customerSlug}-` : ''}v${version.versionNumber}${options.style === 'STYLISH' ? '-stylish' : ''}-quotation.pdf`,
+    );
+    // Viewer title mirrors the Download action's filename: stylish PDFs
+    // download as `{Customer} Package.pdf` (see downloadUrl), every other
+    // style downloads under its archival fileName. Page content, records,
+    // keys and checksum inputs are untouched; only the title string is new.
+    const docTitle =
+      !isWeblinkPdf && options.style === 'STYLISH'
+        ? stylishPdfDownloadFileName(quotation.customerName)
+        : fileName;
     const pdfInput: QuotationPdfInput = {
       company,
       consultant,
@@ -4461,6 +4483,7 @@ export const quotationsService = {
       ...(hotelPresentations ? { hotelPresentations } : {}),
       ...(images ? { images } : {}),
       ...(destinationExpert ? { destinationExpert } : {}),
+      docTitle,
     };
     // Weblink PDF renders the live public weblink in a real browser — same
     // published data and components, never a reconstructed layout.
@@ -4469,17 +4492,6 @@ export const quotationsService = {
       : await renderer(pdfInput);
     const checksum = createHash('sha256').update(pdf).digest('hex');
     const documentId = randomUUID();
-    // Meaningful filename: <number>-<customer>-v<version>[-stylish]-quotation.pdf.
-    // Weblink alone uses the customer-friendly `<customer>-quotation.pdf`.
-    const customerSlug = quotation.customerName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    const fileName = sanitizeFileName(
-      options.style === 'WEBLINK'
-        ? weblinkPdfFileName(quotation.customerName)
-        : `${quotation.quotationNumber}-${customerSlug ? `${customerSlug}-` : ''}v${version.versionNumber}${options.style === 'STYLISH' ? '-stylish' : ''}-quotation.pdf`,
-    );
     const objectKey = quotationObjectKey({
       companyId: auth.companyId,
       quotationId: id,
