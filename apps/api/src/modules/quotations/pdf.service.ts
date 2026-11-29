@@ -223,6 +223,9 @@ export function addonPricingGridHeight(count: number): number {
  * Draw the compact pricing-box grid (label over bold price, 3 tiles per row).
  * Returns the y cursor just below the grid. Amount-only tiles keep the same
  * geometry with a single line.
+ *
+ * `sizes` is Stylish-only (+20% non-heading type); Classic callers omit it
+ * and keep their exact historic sizes.
  */
 export function drawAddonPricingGrid(
   doc: PDFKit.PDFDocument,
@@ -230,8 +233,11 @@ export function drawAddonPricingGrid(
   x: number,
   y: number,
   width: number,
+  sizes?: { label?: number; amount?: number },
 ): number {
   if (!boxes.length) return y;
+  const labelSize = sizes?.label ?? 7.5;
+  const amountSize = sizes?.amount ?? 9.5;
   const rows = Math.ceil(boxes.length / ADDON_BOXES_PER_ROW);
   const boxW = (width - ADDON_BOX_GAP * (ADDON_BOXES_PER_ROW - 1)) / ADDON_BOXES_PER_ROW;
   boxes.forEach((box, i) => {
@@ -242,13 +248,13 @@ export function drawAddonPricingGrid(
     doc.save().roundedRect(bx, by, boxW, ADDON_BOX_H, 4).stroke(BORDER).restore();
     doc
       .font('Body')
-      .fontSize(7.5)
+      .fontSize(labelSize)
       .fillColor(DARK)
       .text(box.label, bx + 6, by + 5, { width: boxW - 12, ellipsis: true, lineBreak: false });
     if (box.amount != null)
       doc
         .font('Bold')
-        .fontSize(9.5)
+        .fontSize(amountSize)
         .fillColor(DARK)
         .text(box.amount, bx + 6, by + 19, {
           width: boxW - 12,

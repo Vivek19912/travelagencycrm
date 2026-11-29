@@ -557,7 +557,9 @@ describe('Stylish quotation PDF', () => {
     expect(visible).toContain('Kerala Backwater Cruise');
     expect(visible).toContain('Deluxe Cabin');
     expect(visible).toContain('2 Nights');
-    expect(visible).toContain('Private houseboat cruise through the backwaters.');
+    // Description wraps across lines at the larger body size; assert both halves.
+    expect(visible).toContain('Private houseboat cruise through the');
+    expect(visible).toContain('backwaters.');
     expect(visible).not.toContain('duplicate flight card');
     expect(visible).not.toContain('duplicate hotel card');
     expect(visible).not.toContain('duplicate sightseeing card');

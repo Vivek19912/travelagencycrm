@@ -615,6 +615,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     pricePerson: await prepareStylishOverviewIcon(STYLISH_OVERVIEW_ICONS.pricePerson),
     payment: await prepareStylishOverviewIcon(STYLISH_OVERVIEW_ICONS.payment),
   };
+  // Non-heading text across the whole Stylish PDF renders 20% larger than its
+  // historic size (e.g. 9 -> 10.8). Every heading keeps its exact size.
+  // Each scaled call site below carries its original value (x 1.2) so the
+  // heading / non-heading classification stays auditable in place.
   // Airplane artwork for flight-related Additional Price Item rows (same
   // asset family as the itinerary arc), background-cleared like the row icons.
   const flightsRowIcon = await prepareStylishOverviewIcon(STYLISH_SERVICE_ICONS.Flights);
@@ -866,7 +870,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
 
   const pageFooter = (pageIndex: number) => {
     const pageHeight = doc.page.height;
-    const top = pageHeight - (H - 769);
+    const top = pageHeight - (H - 767); // footer zone +2pt for the larger 7.8pt rows (body clearance stays 11pt)
     doc
       .moveTo(M, top)
       .lineTo(W - M, top)
@@ -926,18 +930,18 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         });
       doc
         .font('Body')
-        .fontSize(6.5)
+        .fontSize(7.8) // 6.5 x 1.2: footer column rows (non-heading)
         .fillColor(INK)
-        .text(column.rows.filter(Boolean).join('\n'), column.x, top + 26, {
+        .text(column.rows.filter(Boolean).join('\n'), column.x, top + 24, { // raised 26 -> 24 to clear the page number at larger size
           width: 135,
-          lineGap: 1.1,
+          lineGap: 0.8, // tightened 1.1 -> 0.8 to offset taller rows
         });
     }
     doc
       .font('Body')
-      .fontSize(6.2)
+      .fontSize(7.44) // 6.2 x 1.2: page number (non-heading)
       .fillColor(MUTED)
-      .text(`${pageIndex + 1}`, W - M - 70, pageHeight - (H - 823), {
+      .text(`${pageIndex + 1}`, W - M - 70, top + 61, { // was pageHeight-(H-823) (= top+54): sits below 3 taller rows
         width: 70,
         align: 'right',
         lineBreak: false,
@@ -1349,7 +1353,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     drawImage(icon, centerX - 14, centerY - 14, 28, 28, 'contain', 0);
     doc
       .font('Bold')
-      .fontSize(8)
+      .fontSize(9.6) // 8 x 1.2: service badge label (non-heading)
       .fillColor(PAGE1_INK)
       .text(label, page1IconX - 10, page1IconTop + page1IconD + 5, {
         width: page1IconD + 20,
@@ -1514,15 +1518,15 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     const textX = discX + page1DiscR + 8;
     doc
       .font('Body')
-      .fontSize(7.5)
+      .fontSize(9) // 7.5 x 1.2: cover footer label (non-heading)
       .fillColor('#c8d5ec')
       .text(column.label, textX, PAGE1_FOOTER_TOP + 22, {
         width: textW,
         lineBreak: false,
       });
-    let page1ValueSize = 10;
+    let page1ValueSize = 12; // 10 x 1.2 start (non-heading value)
     doc.font('Bold').fontSize(page1ValueSize);
-    while (page1ValueSize > 8 && doc.widthOfString(column.value) > textW) {
+    while (page1ValueSize > 9.6 && doc.widthOfString(column.value) > textW) { // floor 8 x 1.2
       page1ValueSize -= 0.25;
       doc.font('Bold').fontSize(page1ValueSize);
     }
@@ -1544,11 +1548,11 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   // Phone anchored to the far right: measure the text block first so the
   // whole section (disc + texts) ends exactly at the 20pt inset.
   const page1PhoneCol = page1FooterCols[1]!;
-  doc.font('Body').fontSize(7.5);
+  doc.font('Body').fontSize(9); // 7.5 x 1.2: phone label measure (non-heading)
   const page1PhoneLabelW = doc.widthOfString(page1PhoneCol.label);
-  let page1PhoneSize = 10;
+  let page1PhoneSize = 12; // 10 x 1.2 start (non-heading value)
   doc.font('Bold').fontSize(page1PhoneSize);
-  while (page1PhoneSize > 8 && doc.widthOfString(page1PhoneCol.value) > page1FooterMaxTextW) {
+  while (page1PhoneSize > 9.6 && doc.widthOfString(page1PhoneCol.value) > page1FooterMaxTextW) { // floor 8 x 1.2
     page1PhoneSize -= 0.25;
     doc.font('Bold').fontSize(page1PhoneSize);
   }
@@ -1565,7 +1569,8 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   // custom-item list grows the overview page instead of colliding with the
   // booking box or footer. A4 whenever everything fits (existing renders
   // are bit-identical): the footer stays bottom-anchored per physical page.
-  const investmentTop = 446;
+  // (investmentTop/overviewTop are derived from the measured greeting
+  // height just below.)
   const isSectionWiseInvestment = pricing.pricingMode === 'SECTION_WISE';
   const priceRows = isSectionWiseInvestment
     ? []
@@ -1589,7 +1594,21 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   // into the package total — this only displays them. Row heights grow for
   // wrapped labels so nothing clips.
   const investmentCustomItems = isSectionWiseInvestment ? [] : (pricing.customItems?.rows ?? []);
-  doc.font('Body').fontSize(9);
+  // Greeting paragraph height is measured with the exact font, size, width
+  // and line gap used to draw it, so the Trip Overview card below always
+  // clears the real paragraph bottom (never from a fixed Y).
+  const greetingText = `Dear ${input.quotation.customerName},\n\nGreetings from ${company?.name ?? 'our travel team'}.\n\nOur team has put up this quotation regarding your upcoming trip. Please go through it and let us know if you need any changes in the provided services. You can reach out to us using the provided contacts.`;
+  doc.font('Body').fontSize(12);
+  const greetingH = doc.heightOfString(greetingText, { width: W - 50, lineGap: 4.2 });
+  // Legacy 250 is kept as the minimum so short greetings render exactly as
+  // before; longer copy pushes the card down instead of touching it.
+  // Offset 11 lands ~15-18pt of visible ink clearance: heightOfString counts
+  // the full last-line box while glyph ink ends a few points higher.
+  const overviewTop = Math.max(250, 129 + greetingH + 11);
+  // Preserves the legacy 12pt gap between the two cards (446 - (250 + 184)).
+  const investmentTop = overviewTop + 196;
+  const layoutShift = investmentTop - 446;
+  doc.font('Body').fontSize(10.8); // 9 x 1.2: investment measure (non-heading)
   let investmentCustomExtra = 0;
   const investmentCustomLayout: Array<{ top: number; height: number }> = [];
   {
@@ -1605,7 +1624,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   const overviewHasBooking = asNumber(input.version.initialPaymentAmount) > 0;
   const overviewContentBottom = Math.max(
     investmentTop + 194 + investmentCustomExtra,
-    overviewHasBooking ? 661 + investmentCustomExtra + 64 : 0,
+    overviewHasBooking ? 661 + layoutShift + investmentCustomExtra + 64 : 0,
   );
   addContentPage(undefined, Math.max(H, overviewContentBottom + 82));
   doc
@@ -1620,16 +1639,17 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     );
   doc
     .font('Body')
-    .fontSize(10)
+    .fontSize(12) // 10 x 1.2: greeting letter body (non-heading)
     .fillColor(INK)
     .text(
-      `Dear ${input.quotation.customerName},\n\nGreetings from ${company?.name ?? 'our travel team'}.\n\nOur team has put up this quotation regarding your upcoming trip. Please go through it and let us know if you need any changes in the provided services. You can reach out to us using the provided contacts.`,
+      greetingText,
       25,
       129,
       { width: W - 50, lineGap: 4.2 },
     );
 
-  const overviewTop = 250;
+  // Trip Overview card starts below the measured paragraph bottom
+  // (overviewTop); the fixed Y it replaces only lives on as the minimum.
   // Height leaves room for the optional traveler-ages sub-line on the second
   // overview row; the Investment card below is shifted accordingly.
   rounded(M, overviewTop, CONTENT_W, 184, '#ffffff', TEAL, 10);
@@ -1707,18 +1727,18 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     drawImage(icon, left, top, 20, 20, 'contain', 0);
     doc
       .font('Body')
-      .fontSize(6.7)
+      .fontSize(8.04) // 6.7 x 1.2: overview field label (non-heading)
       .fillColor(color)
       .text(label, left + 32, top + 1, { width: 118 });
     doc
       .font('Body')
-      .fontSize(9.3)
+      .fontSize(11.16) // 9.3 x 1.2: overview value (non-heading)
       .fillColor(INK)
       .text(value, left + 32, top + 17, { width: 118, height: 27 });
     if (sub)
       doc
         .font('Body')
-        .fontSize(6.8)
+        .fontSize(8.16) // 6.8 x 1.2: ages sub-line (non-heading)
         .fillColor(MUTED)
         .text(sub, left + 32, top + 39, { width: 118, height: 16 });
   });
@@ -1734,12 +1754,12 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     drawImage(overviewIcons.pricePerson, M + 29, rowTop - 2, 13, 13, 'contain', 0);
     doc
       .font('Body')
-      .fontSize(9)
+      .fontSize(10.8) // 9 x 1.2: price row label (non-heading)
       .fillColor(MUTED)
       .text(`${label} (x${count})`, M + 51, rowTop, { width: 175 });
     doc
       .font('Body')
-      .fontSize(9.5)
+      .fontSize(11.4) // 9.5 x 1.2: price row amount (non-heading)
       .fillColor(INK)
       .text(money(value, input.version.currency), M + 225, rowTop, { width: 70, align: 'right' });
     doc
@@ -1788,12 +1808,12 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     }
     doc
       .font('Body')
-      .fontSize(9)
+      .fontSize(10.8) // 9 x 1.2: custom item label (non-heading)
       .fillColor(MUTED)
       .text(item.label, M + 51, rowTop, { width: 175 });
     doc
       .font('Body')
-      .fontSize(9.5)
+      .fontSize(11.4) // 9.5 x 1.2: custom item amount (non-heading)
       .fillColor(INK)
       .text(money(item.amount, input.version.currency), M + 225, rowTop, {
         width: 70,
@@ -1840,7 +1860,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   rounded(totalBoxX, investmentTop + 50, 176, investmentTaxNote ? 121 : 91, TEAL, TEAL, 17);
   doc
     .font('Body')
-    .fontSize(7.2)
+    .fontSize(8.64) // 7.2 x 1.2: total box label (non-heading)
     .fillColor('#b9dbe9')
     .text(
       isSectionWiseInvestment ? 'QUOTATION TOTAL' : 'TOTAL PACKAGE',
@@ -1859,7 +1879,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   if (!investmentHasDiscount) {
     doc
       .font('Body')
-      .fontSize(17)
+      .fontSize(20.4) // 17 x 1.2: total amount (non-heading)
       .fillColor('#ffffff')
       .text(
         money(investmentTotal, input.version.currency),
@@ -1871,16 +1891,16 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   if (investmentHasDiscount) {
     const investmentOriginalStr = money(investmentTotal + pricing.discountAmount, input.version.currency);
     const investmentBadgeStr = `${money(pricing.discountAmount, input.version.currency)} OFF`;
-    doc.font('Body').fontSize(8.5);
+    doc.font('Body').fontSize(10.2); // 8.5 x 1.2: original price measure (non-heading)
     const investmentOrigW = doc.widthOfString(investmentOriginalStr);
-    doc.font('Bold').fontSize(7.5);
+    doc.font('Bold').fontSize(9); // 7.5 x 1.2: discount badge measure (non-heading)
     const investmentBadgeW = Math.max(50, doc.widthOfString(investmentBadgeStr) + 18);
     const investmentDiscountRowW = investmentOrigW + 6 + investmentBadgeW;
     const investmentDiscountX = totalBoxX + (176 - investmentDiscountRowW) / 2;
     const investmentDiscountTop = investmentTop + 86;
     doc
       .font('Body')
-      .fontSize(8.5)
+      .fontSize(10.2) // 8.5 x 1.2: struck original price (non-heading)
       .fillColor('#cfe6f2')
       .text(investmentOriginalStr, investmentDiscountX, investmentDiscountTop, {
         lineBreak: false,
@@ -1898,11 +1918,11 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       color: '#064e3b',
       minWidth: investmentBadgeW,
       height: 15,
-      size: 7.5,
+      size: 9, // 7.5 x 1.2: discount badge (non-heading)
     });
     doc
       .font('Body')
-      .fontSize(19)
+      .fontSize(22.8) // 19 x 1.2: discounted total amount (non-heading)
       .fillColor('#ffffff')
       .text(
         money(investmentTotal, input.version.currency),
@@ -1914,7 +1934,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   if (investmentTaxNote) {
     doc
       .font('Body')
-      .fontSize(6.5)
+      .fontSize(7.8) // 6.5 x 1.2: tax note (non-heading)
       .fillColor('#b9dbe9')
       .text(investmentTaxNote, totalBoxX + 10, investmentTop + 145, {
         width: 156,
@@ -1923,7 +1943,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   }
 
   if (overviewHasBooking) {
-    const bookingTop = 661 + investmentCustomExtra;
+    const bookingTop = 661 + layoutShift + investmentCustomExtra;
     rounded(M, bookingTop, CONTENT_W, 64, '#ffffff', GREEN, 10);
     drawImage(overviewIcons.payment, M + 27, bookingTop + 18, 17, 17, 'contain', 0);
     doc
@@ -1933,7 +1953,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       .text('Secure Your Booking', M + 53, bookingTop + 17);
     doc
       .font('Body')
-      .fontSize(8.5)
+      .fontSize(10.2) // 8.5 x 1.2: booking card text (non-heading)
       .fillColor(MUTED)
       .text(
         `Pay ${money(input.version.initialPaymentAmount, input.version.currency, 2)} to confirm your booking.`,
@@ -1947,7 +1967,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       color: '#ffffff',
       minWidth: 108,
       height: 31,
-      size: 7.5,
+      size: 9, // 7.5 x 1.2 (non-heading)
     });
     const paymentLink = clean(input.version.paymentLink);
     if (paymentLink) {
@@ -1965,7 +1985,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       .map((line) => line.trim())
       .filter(Boolean);
     if (!paragraphs.length) return;
-    const size = 9.2;
+    const size = 11.04; // 9.2 x 1.2: customer copy body (non-heading)
     const lineGap = 3;
     const width = CONTENT_W - 42;
     doc.font('Body').fontSize(size);
@@ -2042,7 +2062,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           if (description)
             doc
               .font('Body')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: flight image description (non-heading)
               .fillColor(INK)
               .text(description, M, metaTop, {
                 width: CONTENT_W - 105,
@@ -2057,7 +2077,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             rounded(buttonX, buttonY, buttonW, buttonH, '#f8fafc', LINE, 6);
             doc
               .font('Bold')
-              .fontSize(7.5)
+              .fontSize(9) // 7.5 x 1.2: Preview button (non-heading)
               .fillColor(NAVY)
               .text('Preview', buttonX + 10, buttonY + 9, { width: 42 });
             doc
@@ -2130,19 +2150,19 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             }
             doc
               .font('Body')
-              .fontSize(11)
+              .fontSize(13.2) // 11 x 1.2: airline name (non-heading)
               .fillColor(INK)
               .text(clean(segment.airlineName) || 'Airline', M + 10, cardTop + 78, {
                 width: sideWidth - 20,
                 align: 'center',
-                height: 30,
+                height: 33, // two 13.2pt lines fit without new ellipsis
                 ellipsis: true,
               });
             doc
               .font('Body')
-              .fontSize(10)
+              .fontSize(12) // 10 x 1.2: flight number (non-heading)
               .fillColor(MUTED)
-              .text(clean(segment.flightNumber), M + 10, cardTop + 111, {
+              .text(clean(segment.flightNumber), M + 10, cardTop + 114, {
                 width: sideWidth - 20,
                 align: 'center',
               });
@@ -2151,7 +2171,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               color: '#ffffff',
               minWidth: sideWidth - 22,
               height: 18,
-              size: 9,
+              size: 10.8, // 9 x 1.2: class pill (non-heading)
             });
 
             const mainX = M + sideWidth;
@@ -2161,7 +2181,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             const arrivalX = mainX + mainW - endpointWidth - 18;
             doc
               .font('Body')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: DEPARTURE label (non-heading)
               .fillColor(MUTED)
               .text('DEPARTURE', departureX, cardTop + 15, {
                 width: endpointWidth,
@@ -2169,7 +2189,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               });
             doc
               .font('Bold')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: departure city (non-heading)
               .fillColor(NAVY)
               .text(
                 clean(segment.from) || clean(journey.fromCity) || '-',
@@ -2184,7 +2204,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               );
             doc
               .font('Body')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: ARRIVAL label (non-heading)
               .fillColor(MUTED)
               .text('ARRIVAL', arrivalX, cardTop + 15, {
                 width: endpointWidth,
@@ -2192,7 +2212,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               });
             doc
               .font('Bold')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: arrival city (non-heading)
               .fillColor(NAVY)
               .text(clean(segment.to) || clean(journey.toCity) || '-', arrivalX, cardTop + 29, {
                 width: endpointWidth,
@@ -2240,7 +2260,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             );
             doc
               .font('Bold')
-              .fontSize(9)
+              .fontSize(10.8) // 9 x 1.2: flight duration (non-heading)
               .fillColor(NAVY)
               .text(clean(segment.duration), (arcLeft + arcRight) / 2 - 30, arcTop + 15, {
                 width: 60,
@@ -2268,12 +2288,12 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               const left = index === 0 ? departureX : arrivalX;
               doc
                 .font('Body')
-                .fontSize(9)
+                .fontSize(10.8) // 9 x 1.2: DEPARTS/ARRIVES key (non-heading)
                 .fillColor(MUTED)
                 .text(key, left, cardTop + 86, { width: endpointWidth, align: 'center' });
               doc
                 .font('Bold')
-                .fontSize(16)
+                .fontSize(19.2) // 16 x 1.2: flight time (non-heading)
                 .fillColor(NAVY)
                 .text(value, left, cardTop + 101, {
                   width: endpointWidth,
@@ -2282,7 +2302,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
                 });
               doc
                 .font('Body')
-                .fontSize(9)
+                .fontSize(10.8) // 9 x 1.2: flight date (non-heading)
                 .fillColor(INK)
                 .text(dateValue, left, cardTop + 125, { width: endpointWidth, align: 'center' });
             });
@@ -2297,7 +2317,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             if (hasBaggage)
               doc
                 .font('Body')
-                .fontSize(10)
+                .fontSize(12) // 10 x 1.2: baggage line (non-heading)
                 .fillColor(INK)
                 .text(`Baggage: ${baggage}`, mainX + 18, cardTop + 163, {
                   width: mainW - 36,
@@ -2305,7 +2325,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             if (noteText)
               doc
                 .font('Body')
-                .fontSize(10)
+                .fontSize(12) // 10 x 1.2: flight note (non-heading)
                 .fillColor(MUTED)
                 .text(`Note: ${noteText}`, mainX + 18, cardTop + (hasBaggage ? 188 : 163), {
                   width: mainW - 36,
@@ -2400,7 +2420,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       const address = presentation?.address?.trim() ?? '';
       let addressH = 0;
       if (address) {
-        doc.font('Body').fontSize(8.5);
+        doc.font('Body').fontSize(10.2); // 8.5 x 1.2: address measure (non-heading)
         addressH = doc.heightOfString(address, { width: textW });
       }
       const checkIn = stayDate(hotel.checkInDate);
@@ -2425,7 +2445,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       } else if (mealLines.length === 1 && (mealLines[0]?.mealPlan ?? '').trim()) {
         roomTexts.push(`Meal Plan: ${(mealLines[0]?.mealPlan ?? '').trim()}`);
       }
-      doc.font('Body').fontSize(9);
+      doc.font('Body').fontSize(10.8); // 9 x 1.2: room/meal measure (non-heading)
       let roomsH = 0;
       for (const text of roomTexts) roomsH += doc.heightOfString(text, { width: textW }) + 4;
       let contentH = 13 + nameH + 6;
@@ -2470,7 +2490,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       }
       cy += 6;
       if (block.address) {
-        doc.font('Body').fontSize(8.5).fillColor(INK).text(block.address, infoX, cy, { width: textW });
+        doc.font('Body').fontSize(10.2).fillColor(INK).text(block.address, infoX, cy, { width: textW }); // 8.5 x 1.2 (non-heading)
         cy += block.addressH;
         cy += 10;
       }
@@ -2478,8 +2498,8 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         const colW = textW / 2;
         const drawDateCol = (x: number, label: string, value: string, iconColor: string) => {
           drawCalendarIcon(x, cy + 5, 18, iconColor);
-          doc.font('Body').fontSize(8.5).fillColor(INK).text(label, x + 24, cy, { width: colW - 24 });
-          doc.font('Bold').fontSize(14).fillColor(NAVY).text(value, x + 24, cy + 12, { width: colW - 24 });
+          doc.font('Body').fontSize(10.2).fillColor(INK).text(label, x + 24, cy, { width: colW - 24 }); // 8.5 x 1.2 (non-heading)
+          doc.font('Bold').fontSize(16.8).fillColor(NAVY).text(value, x + 24, cy + 12, { width: colW - 24 }); // 14 x 1.2 (non-heading)
         };
         if (block.checkIn && block.checkOut) {
           drawDateCol(infoX, 'Check-in', block.checkIn, TEAL);
@@ -2499,7 +2519,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         cy += 30;
         cy += 12;
       }
-      doc.font('Body').fontSize(9).fillColor(INK);
+      doc.font('Body').fontSize(10.8).fillColor(INK); // 9 x 1.2: room/meal lines (non-heading)
       for (const text of block.roomTexts) {
         if (cy + 12 > bodyBottom()) {
           addContentPage('Hotel Accommodations');
@@ -2617,7 +2637,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         : [{ name: day.title ?? `Day ${day.dayNumber}`, description: '' }];
       for (const activity of activities) {
         const richDescription = htmlToRichTextLines(activity.description);
-        const bodySize = 9;
+        const bodySize = 10.8; // 9 x 1.2: day description (non-heading)
         const bodyWidth = CONTENT_W - 54;
         const bodyFactor = 1.38;
         // DISPLAY-ONLY pricing snapshot — never feeds totals
@@ -2675,10 +2695,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             : null) ||
           (day.meals?.lunch ? 'Lunch' : null) ||
           (day.meals?.dinner ? 'Dinner' : null);
-        doc.font('Bold').fontSize(9);
+        doc.font('Bold').fontSize(10.8); // 9 x 1.2: meals label measure (non-heading)
         const mealLabelW = mealText ? doc.widthOfString('Meals:') : 0;
         const mealTextW = titleW - mealLabelW - 20;
-        doc.font('Body').fontSize(9);
+        doc.font('Body').fontSize(10.8); // 9 x 1.2: meal text measure (non-heading)
         const mealsH = mealText ? Math.max(14, doc.heightOfString(mealText, { width: mealTextW })) : 0;
         const transfer = transferLabel(activity.dailyTransfer ?? day.dailyTransfer);
         let detailsH = 16 + headingH + 8;
@@ -2846,7 +2866,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           let dx = dayX;
           if (dateStr) {
             drawBadgeCalendar(dx, cy + 1, 14, MUTED);
-            doc.font('Body').fontSize(9).fillColor(MUTED);
+            doc.font('Body').fontSize(10.8).fillColor(MUTED); // 9 x 1.2: date row (non-heading)
             doc.text(dateStr, dx + 20, cy, { width: titleW, lineBreak: false });
             dx += 20 + doc.widthOfString(dateStr) + 10;
           }
@@ -2872,19 +2892,19 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
               .fill()
               .restore();
             doc.save().fillColor(MUTED).circle(pinCx, cy + 5, 1.3).fill().restore();
-            doc.font('Body').fontSize(9).fillColor(MUTED).text(cityStr, dx + 18, cy, { width: titleW });
+            doc.font('Body').fontSize(10.8).fillColor(MUTED).text(cityStr, dx + 18, cy, { width: titleW }); // 9 x 1.2: destination (non-heading)
           }
           cy += 18 + 8;
         }
         if (mealText) {
-          doc.font('Bold').fontSize(9).fillColor(NAVY).text('Meals:', dayX, cy, { width: mealLabelW + 2 });
+          doc.font('Bold').fontSize(10.8).fillColor(NAVY).text('Meals:', dayX, cy, { width: mealLabelW + 2 }); // 9 x 1.2: meals label (non-heading)
           const dotCx = dayX + mealLabelW + 10;
           doc.save().fillColor(GOLD).circle(dotCx + 2, cy + 5, 4).fill().restore();
-          doc.font('Body').fontSize(9).fillColor(INK).text(mealText, dotCx + 10, cy, { width: mealTextW });
+          doc.font('Body').fontSize(10.8).fillColor(INK).text(mealText, dotCx + 10, cy, { width: mealTextW }); // 9 x 1.2: meal text (non-heading)
           cy += mealsH + 8;
         }
         if (transfer) {
-          pill(transfer, dayX, cy, { minWidth: 92, height: 20, size: 6.5 });
+          pill(transfer, dayX, cy, { minWidth: 92, height: 20, size: 7.8 }); // 6.5 x 1.2: transfer pill (non-heading)
           cy += 20 + 8;
         }
         cy -= 8; // mirror the measured layout: no trailing gap
@@ -2980,7 +3000,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     const VEHICLE_PILL_GAP = 8;
     const VEHICLE_DESC_GAP = 12;
     const wrapPillLines = (text: string): string[] => {
-      doc.font('Bold').fontSize(6.5);
+      doc.font('Bold').fontSize(7.8); // 6.5 x 1.2: vehicle pill measure (non-heading)
       const words = text.split(/\s+/).filter(Boolean);
       const lines: string[] = [];
       let current = '';
@@ -3007,13 +3027,13 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       opts: { baseH: number; fill?: string; color?: string },
     ): number => {
       if (!lines.length) return pillY;
-      doc.font('Bold').fontSize(6.5);
+      doc.font('Bold').fontSize(7.8); // 6.5 x 1.2: vehicle pill text (non-heading)
       if (lines.length === 1) {
         pill(lines[0]!, textX, pillY, {
           ...(opts.fill !== undefined ? { fill: opts.fill } : {}),
           ...(opts.color !== undefined ? { color: opts.color } : {}),
           height: opts.baseH,
-          size: 6.5,
+          size: 7.8, // 6.5 x 1.2 (non-heading)
         });
         return pillY + opts.baseH + VEHICLE_PILL_GAP;
       }
@@ -3042,7 +3062,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           const typeLines = clean(service.city) ? wrapPillLines(clean(service.city)) : [];
           const usageLines = clean(service.notes) ? wrapPillLines(clean(service.notes)) : [];
           const durationLines = clean(service.duration) ? wrapPillLines(clean(service.duration)) : [];
-          doc.font('Body').fontSize(8.5);
+          doc.font('Body').fontSize(10.2); // 8.5 x 1.2: vehicle description measure (non-heading)
           const descText = htmlToLines(service.description || service.notes).join('\n');
           const descH = descText ? doc.heightOfString(descText, { width: textW }) : 0;
           let cy = 78;
@@ -3120,7 +3140,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         doc.roundedRect(tabX, top + 7, tabWidth, 22, 6).fill(NAVY);
         doc
           .font('Bold')
-          .fontSize(6.5)
+          .fontSize(7.8) // 6.5 x 1.2: category tab (non-heading)
           .fillColor('#ffffff')
           .text(
             (service.serviceType === 'VEHICLE_TRANSFER'
@@ -3156,7 +3176,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           cy = drawVehiclePill(lay.durationLines, cy, { baseH: 19 });
           doc
             .font('Body')
-            .fontSize(8.5)
+            .fontSize(10.2) // 8.5 x 1.2: vehicle description (non-heading)
             .fillColor(MUTED)
             .text(lay.descText, textX, top + lay.descY, { width: textW });
           y = top + lay.cardH;
@@ -3178,7 +3198,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       let tagX = textX;
       const primaryTag = isCruise ? cruisePrimaryTag : clean(service.city);
       if (primaryTag)
-        tagX += pill(primaryTag, tagX, top + 78, { minWidth: 64, height: 19, size: 6.5 }) + 8;
+        tagX += pill(primaryTag, tagX, top + 78, { minWidth: 64, height: 19, size: 7.8 }) + 8; // 6.5 x 1.2 (non-heading)
       const secondaryTag = service.serviceType === 'VEHICLE_TRANSFER'
         ? clean(service.notes)
         : service.serviceType === 'CRUISE'
@@ -3192,15 +3212,17 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           color: '#a16a00',
           minWidth: 40,
           height: 18,
-          size: 6.5,
+          size: 7.8, // 6.5 x 1.2 (non-heading)
         });
       doc
         .font('Body')
-        .fontSize(8.5)
+        .fontSize(10.2) // 8.5 x 1.2: cruise/other description (non-heading)
         .fillColor(MUTED)
         .text(htmlToLines(service.description || service.notes).join(' '), textX, top + 108, {
           width: textW,
-          height: 28,
+          // Two 10.2pt lines need ~24pt; keep headroom so larger type is
+          // never ellipsized (card bottom at top+204 is unaffected).
+          height: 34,
           ellipsis: true,
         });
       y = top + 204;
@@ -3274,8 +3296,8 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         // Pre-wrap and measure exactly like drawRichLines so the card height
         // matches the real content; an estimated height can undershoot and push
         // long copy into the footer.
-        const lines = wrapRichLinesToWidth(htmlToRichTextLines(card.description), textW, 10, 1.32);
-        const descriptionHeight = measureRichHeight(lines, textW, 10, 1.32);
+        const lines = wrapRichLinesToWidth(htmlToRichTextLines(card.description), textW, 12, 1.32); // 10 x 1.2: add-on description (non-heading)
+        const descriptionHeight = measureRichHeight(lines, textW, 12, 1.32);
         const bodyHeight = image ? Math.max(descriptionHeight, ADDON_IMAGE_H) : descriptionHeight;
         // Quotation-owned pricing snapshot as compact bordered tiles below the
         // description. Legacy cards (no boxes) keep their exact old height.
@@ -3309,7 +3331,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         doc.circle(M + 47, top + 17, 17).fill(GOLD);
         doc
           .font('Bold')
-          .fontSize(11)
+          .fontSize(13.2) // 11 x 1.2: add-on number disc (non-heading)
           .fillColor(NAVY)
           .text(String(cardIndex + 1).padStart(2, '0'), M + 32, top + 10, {
             width: 30,
@@ -3323,7 +3345,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           .text(card.name, M + ADDON_TITLE_X, top + 8, {
             width: card.titleW,
           });
-        const cardLineHeight = 10 * 1.32;
+        const cardLineHeight = 12 * 1.32; // 10 x 1.2: add-on description (non-heading)
         const textX = M + 30 + (card.image ? ADDON_IMAGE_W + ADDON_IMAGE_GAP : 0);
         const contentTop = top + card.contentTopOff;
         if (card.image) {
@@ -3342,7 +3364,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             Math.floor((card.height - card.contentTopOff - (card.gridH ? card.gridH + 8 : 0)) / cardLineHeight),
           ),
         );
-        drawRichLines(onCard, textX, contentTop, card.textW, 10, INK, 1.32);
+        drawRichLines(onCard, textX, contentTop, card.textW, 12, INK, 1.32); // 10 x 1.2 (non-heading)
         if (card.boxes.length)
           drawAddonPricingGrid(
             doc,
@@ -3350,6 +3372,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             textX,
             contentTop + onCard.length * cardLineHeight + 8,
             card.textW,
+            { label: 9, amount: 11.4 }, // 7.5/9.5 x 1.2 Stylish-only (non-heading)
           );
         y = top + card.height + 14;
         // A description taller than the card flows onto continuation pages as
@@ -3359,7 +3382,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           addContentPage('Add-On Services');
           const perPage = Math.max(1, Math.floor((bodyBottom() - y - 10) / cardLineHeight));
           const chunk = card.lines.slice(i, i + perPage);
-          y = drawRichLines(chunk, M + 30, y, CONTENT_W - 60, 10, INK, 1.32) + 10;
+          y = drawRichLines(chunk, M + 30, y, CONTENT_W - 60, 12, INK, 1.32) + 10; // 10 x 1.2 (non-heading)
           i += chunk.length;
         }
       }
@@ -3392,7 +3415,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       .filter((policy) => policy.lines.length);
     if (visiblePolicies.length) {
       addContentPage('Policies');
-      const policySize = 8.5;
+      const policySize = 10.2; // 8.5 x 1.2: policy body (non-heading)
       const policyLineFactor = 1.3;
       const policyLineHeight = policySize * policyLineFactor;
       const policyTextWidth = CONTENT_W - 64;
@@ -3446,7 +3469,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
           doc.circle(M + 31, top + 17, 12).fill(headerColor);
           doc
             .font('Bold')
-            .fontSize(8)
+            .fontSize(9.6) // 8 x 1.2: policy number badge (non-heading)
             .fillColor('#ffffff')
             .text(String(policyIndex + 1), M + 23, top + 13, { width: 16, align: 'center' });
           doc
@@ -3620,7 +3643,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       const imageH = 150;
       const infoX = M + (hasPhoto ? imageW + 28 : 26);
       const infoW = CONTENT_W - infoX - M + 20;
-      const introSize = 10;
+      const introSize = 12; // 10 x 1.2: expert introduction (non-heading)
       const introFactor = 1.4;
 
       const contactParts: Array<{ label: string; value: string; href: string }> = [];
@@ -3717,11 +3740,11 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         yy = drawRichLines(firstChunk, infoX, yy, infoW, introSize, INK, introFactor) + 6;
       }
       for (const part of contactParts) {
-        doc.font('Bold').fontSize(9.5).fillColor(NAVY);
-        doc.text(`${part.label}: `, infoX, yy, { width: 62, lineBreak: false });
-        doc.font('Body').fontSize(9.5).fillColor(TEAL);
-        doc.text(part.value, infoX + 62, yy, {
-          width: infoW - 62,
+        doc.font('Bold').fontSize(11.4).fillColor(NAVY); // 9.5 x 1.2: contact label (non-heading)
+        doc.text(`${part.label}: `, infoX, yy, { width: 72, lineBreak: false }); // widened 62 -> 72 for 11.4pt labels
+        doc.font('Body').fontSize(11.4).fillColor(TEAL); // 9.5 x 1.2: contact value (non-heading)
+        doc.text(part.value, infoX + 72, yy, {
+          width: infoW - 72, // narrowed to match the widened label box
           lineBreak: false,
           link: part.href,
         });
@@ -3746,7 +3769,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     const pdfFaqs = normalizeFaqs((input.version as unknown as { faqs?: unknown }).faqs);
     if (pdfFaqs.length) {
       addContentPage('Frequently Asked Questions');
-      const faqSize = 9.5;
+      const faqSize = 11.4; // 9.5 x 1.2: FAQ answers (non-heading)
       const faqFactor = 1.38;
       const faqTextW = CONTENT_W - 64;
       const faqChunks = (
@@ -3877,48 +3900,48 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         );
         if (breakdown) {
           if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-          doc.font('Bold').fontSize(10).fillColor(NAVY).text('Flights', labelX, y, { width: CONTENT_W - 42 - amountW });
-          doc.font('Bold').fontSize(10).fillColor(NAVY).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+          doc.font('Bold').fontSize(12).fillColor(NAVY).text('Flights', labelX, y, { width: CONTENT_W - 42 - amountW });
+          doc.font('Bold').fontSize(12).fillColor(NAVY).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
           y += 16;
           for (const row of breakdown) {
             if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-            doc.font('Body').fontSize(10).fillColor(INK).text(`${row.label}: ${row.count} × ${money(row.rate, pricing.currency)}`, labelX, y, { width: CONTENT_W - 42 - amountW });
-            doc.font('Body').fontSize(10).fillColor(INK).text(money(row.total, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+            doc.font('Body').fontSize(12).fillColor(INK).text(`${row.label}: ${row.count} × ${money(row.rate, pricing.currency)}`, labelX, y, { width: CONTENT_W - 42 - amountW });
+            doc.font('Body').fontSize(12).fillColor(INK).text(money(row.total, pricing.currency), amountX, y, { width: amountW, align: 'right' });
             y += 16;
           }
           if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-          doc.font('Bold').fontSize(10).fillColor(NAVY).text('Flight Total', labelX, y, { width: CONTENT_W - 42 - amountW });
-          doc.font('Bold').fontSize(10).fillColor(NAVY).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+          doc.font('Bold').fontSize(12).fillColor(NAVY).text('Flight Total', labelX, y, { width: CONTENT_W - 42 - amountW });
+          doc.font('Bold').fontSize(12).fillColor(NAVY).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
           y += 16;
           continue;
         }
       }
       if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-      doc.font('Body').fontSize(10).fillColor(INK).text(section.label, labelX, y, { width: CONTENT_W - 42 - amountW });
-      doc.font('Bold').fontSize(10).fillColor(INK).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+      doc.font('Body').fontSize(12).fillColor(INK).text(section.label, labelX, y, { width: CONTENT_W - 42 - amountW });
+      doc.font('Bold').fontSize(12).fillColor(INK).text(money(section.amount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
       y += 16;
     }
     if (pricing.discountAmount > 0 || pricing.taxAmount > 0) {
       if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-      doc.font('Bold').fontSize(10).fillColor(NAVY).text('Subtotal', labelX, y, { width: CONTENT_W - 42 - amountW });
-      doc.font('Bold').fontSize(10).fillColor(NAVY).text(money(pricing.sectionTotal, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+      doc.font('Bold').fontSize(12).fillColor(NAVY).text('Subtotal', labelX, y, { width: CONTENT_W - 42 - amountW });
+      doc.font('Bold').fontSize(12).fillColor(NAVY).text(money(pricing.sectionTotal, pricing.currency), amountX, y, { width: amountW, align: 'right' });
       y += 16;
     }
     if (pricing.discountAmount > 0) {
       if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-      doc.font('Body').fontSize(10).fillColor(INK).text('Discount', labelX, y, { width: CONTENT_W - 42 - amountW });
-      doc.font('Body').fontSize(10).fillColor(INK).text(`- ${money(pricing.discountAmount, pricing.currency)}`, amountX, y, { width: amountW, align: 'right' });
+      doc.font('Body').fontSize(12).fillColor(INK).text('Discount', labelX, y, { width: CONTENT_W - 42 - amountW });
+      doc.font('Body').fontSize(12).fillColor(INK).text(`- ${money(pricing.discountAmount, pricing.currency)}`, amountX, y, { width: amountW, align: 'right' });
       y += 16;
     }
     if (pricing.taxAmount > 0) {
       if (y + 18 > bodyBottom()) addContentPage(pricingHeading);
-      doc.font('Body').fontSize(10).fillColor(INK).text(`Tax${pricing.taxRate ? ` (${pricing.taxRate}%)` : ''}`, labelX, y, { width: CONTENT_W - 42 - amountW });
-      doc.font('Body').fontSize(10).fillColor(INK).text(money(pricing.taxAmount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+      doc.font('Body').fontSize(12).fillColor(INK).text(`Tax${pricing.taxRate ? ` (${pricing.taxRate}%)` : ''}`, labelX, y, { width: CONTENT_W - 42 - amountW });
+      doc.font('Body').fontSize(12).fillColor(INK).text(money(pricing.taxAmount, pricing.currency), amountX, y, { width: amountW, align: 'right' });
       y += 16;
     }
     if (y + 24 > bodyBottom()) addContentPage(pricingHeading);
-    doc.font('Bold').fontSize(12).fillColor(NAVY).text('Grand Total', labelX, y, { width: CONTENT_W - 42 - amountW });
-    doc.font('Bold').fontSize(12).fillColor(GOLD).text(money(pricing.grandTotal, pricing.currency), amountX, y, { width: amountW, align: 'right' });
+    doc.font('Bold').fontSize(14.4).fillColor(NAVY).text('Grand Total', labelX, y, { width: CONTENT_W - 42 - amountW }); // 12 x 1.2: grand total label (non-heading)
+    doc.font('Bold').fontSize(14.4).fillColor(GOLD).text(money(pricing.grandTotal, pricing.currency), amountX, y, { width: amountW, align: 'right' }); // 12 x 1.2: grand total amount (non-heading)
     y += 22;
   }
 
@@ -3963,7 +3986,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     .stroke();
   doc
     .font('Body')
-    .fontSize(9.2)
+    .fontSize(11.04) // 9.2 x 1.2: thank-you paragraph (non-heading)
     .fillColor('#c6d1e3')
     .text(
       `Dear ${input.quotation.customerName}, we truly appreciate your trust in us. Our team is committed to crafting an unforgettable travel experience for you. Should you have any questions, feel free to reach out anytime.`,
@@ -4033,19 +4056,19 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     drawContactIcon(icon, left + 29, top + 28);
     doc
       .font('Bold')
-      .fontSize(6.8)
+      .fontSize(8.16) // 6.8 x 1.2: contact card label (non-heading)
       .fillColor(GOLD)
       .text(label, left + 54, top + 13, { characterSpacing: 0.65 });
     doc
       .font('Body')
-      .fontSize(8.2)
+      .fontSize(9.84) // 8.2 x 1.2: contact card value (non-heading)
       .fillColor('#e4eaf4')
       .text(value || '-', left + 54, top + 31, { width: width - 65, ellipsis: true });
   });
   if (company?.address)
     doc
       .font('Body')
-      .fontSize(7.6)
+      .fontSize(9.12) // 7.6 x 1.2: thank-you address (non-heading)
       .fillColor('#91a3c1')
       .text(company.address, 105, 443, { width: W - 210, align: 'center' });
   doc
@@ -4081,10 +4104,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         .stroke();
     doc
       .font('Bold')
-      .fontSize(17)
+      .fontSize(20.4) // 17 x 1.2: achievement value (non-heading)
       .fillColor('#ffffff')
       .text(String(value), left, 500, { width: 132, align: 'center' });
-    doc.font('Body').fontSize(6.7).fillColor(GOLD).text(String(label).toUpperCase(), left, 533, {
+    doc.font('Body').fontSize(8.04).fillColor(GOLD).text(String(label).toUpperCase(), left, 533, { // 6.7 x 1.2: achievement label (non-heading)
       width: 132,
       align: 'center',
       characterSpacing: 0.45,
@@ -4092,7 +4115,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   });
   doc
     .font('Body')
-    .fontSize(6.5)
+    .fontSize(7.8) // 6.5 x 1.2: TAN/GST line (non-heading)
     .fillColor('#647799')
     .text(
       [
@@ -4120,7 +4143,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       align: 'center',
       characterSpacing: 1,
     });
-  doc.font('Body').fontSize(7.5).fillColor(GOLD).text('YOUR TRUSTED TRAVEL PARTNER', M, 673, {
+  doc.font('Body').fontSize(9).fillColor(GOLD).text('YOUR TRUSTED TRAVEL PARTNER', M, 673, { // 7.5 x 1.2: tagline (non-heading)
     width: CONTENT_W,
     align: 'center',
     characterSpacing: 0.7,
