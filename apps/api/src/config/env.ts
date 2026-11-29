@@ -119,7 +119,7 @@ const envSchema = z.object({
   // history, email and public-weblink PDF links). Isolated so raising it does
   // not lengthen customer/vendor/booking/master media URLs which keep using
   // AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS or their own per-type TTLs.
-  QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS: intWithDefault(21600),
+  QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS: intWithDefault(18000),
   // Phase 3 Custom Domain: the stable CNAME target customers point their
   // subdomain at (the existing application hostname), and the HTTPS listener
   // that customer certificates are attached to. Empty in local/test where the

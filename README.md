@@ -200,7 +200,7 @@ anything is missing or malformed, printing all problems at once.
 | `AWS_S3_ENDPOINT`, `AWS_S3_FORCE_PATH_STYLE` | Optional S3-compatible development endpoint |
 | `AWS_S3_SERVER_SIDE_ENCRYPTION` | `AES256` or `aws:kms`                           |
 | `AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS` | Upload/download URL lifetime (default 300) |
-| `QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS` | Quotation PDF view/download URL lifetime (default 21600 = 6h) |
+| `QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS` | Quotation PDF view/download URL lifetime (default 18000 = 5h) |
 | `MAX_UPLOAD_SIZE_MB`            | Per-quotation-attachment limit (default 10)    |
 | `DATA_ENCRYPTION_KEY`           | Base64 32-byte AES-256 booking-data key; required in production |
 | `DATA_ENCRYPTION_KEY_VERSION`   | Version label stored beside encrypted values   |

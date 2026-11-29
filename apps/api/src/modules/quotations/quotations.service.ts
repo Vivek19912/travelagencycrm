@@ -4596,7 +4596,7 @@ export const quotationsService = {
         ? stylishPdfDownloadFileName(quotation.customerName)
         : document.fileName;
     // Quotation PDFs (view + download, history, attachments served here) use the
-    // dedicated 6-hour TTL. Non-PDF quotation attachments keep the shared
+    // dedicated 5-hour TTL. Non-PDF quotation attachments keep the shared
     // default so unrelated storage lifetimes are unchanged.
     const ttl =
       document.documentType === 'QUOTATION_PDF'
