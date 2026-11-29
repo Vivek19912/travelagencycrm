@@ -761,6 +761,11 @@ export function normalizeQuotationVersionForBuilder(version: QuotationVersion): 
     introduction: typeof raw.introduction === 'string' ? raw.introduction : null,
     weblinkHeading: typeof raw.weblinkHeading === 'string' ? raw.weblinkHeading : null,
     packageHeading: typeof raw.packageHeading === 'string' ? raw.packageHeading : null,
+    coverTitleMode:
+      raw.coverTitleMode === 'CUSTOM' || raw.coverTitleMode === 'DESTINATION'
+        ? raw.coverTitleMode
+        : null,
+    coverTitleCustom: typeof raw.coverTitleCustom === 'string' ? raw.coverTitleCustom : null,
     weblinkDurationText:
       typeof raw.weblinkDurationText === 'string' ? raw.weblinkDurationText : null,
     weblinkProfileDestination:
@@ -870,6 +875,73 @@ export function normalizeQuotationVersionForBuilder(version: QuotationVersion): 
       ? (raw.destinationExpertConfig as QuotationVersion['destinationExpertConfig'])
       : null,
   } as QuotationVersion;
+}
+
+const cleanCoverText = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+/**
+ * Client mirror of the Stylish cover default package-name chain
+ * (stylish-pdf.service.ts): saved package heading (unless generic default),
+ * else the version title minus a trailing " for <customer>", else the
+ * quotation destinations / summary, with duplicated trailing words collapsed.
+ * Used only to prefill the custom-name input — the PDF remains authoritative.
+ */
+function resolveCoverDefaultName(input: {
+  packageHeading?: string | null | undefined;
+  title?: string | null | undefined;
+  customerName?: string | null | undefined;
+  itinerary?: Array<{ country?: string | null }> | null | undefined;
+  destinationSummary?: string | null | undefined;
+  versionDestinationSummary?: string | null | undefined;
+}): string {
+  const customerName = cleanCoverText(input.customerName) || 'Valued Traveller';
+  const rawHeading = cleanCoverText(input.packageHeading);
+  const rawTitle = cleanCoverText(input.title);
+  const seen = new Set<string>();
+  const destNames: string[] = [];
+  for (const row of input.itinerary ?? []) {
+    const country = cleanCoverText(row?.country);
+    if (!country) continue;
+    const key = country.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    destNames.push(country);
+  }
+  const rawDestinations = destNames.join(' → ');
+  const rawDestSummary =
+    cleanCoverText(input.destinationSummary) || cleanCoverText(input.versionDestinationSummary);
+  let name = '';
+  if (rawHeading && rawHeading.toLowerCase() !== `custom package for ${customerName}`.toLowerCase()) {
+    name = rawHeading;
+  } else if (rawTitle) {
+    let titleClean = rawTitle;
+    const forSuffix = ` for ${customerName}`.toLowerCase();
+    if (
+      titleClean.toLowerCase().endsWith(forSuffix) &&
+      titleClean.length > forSuffix.length
+    )
+      titleClean = titleClean.slice(0, titleClean.length - forSuffix.length).trim();
+    if (titleClean && titleClean.toLowerCase() !== customerName.toLowerCase()) name = titleClean;
+    else name = rawDestinations || rawDestSummary;
+  } else {
+    name = rawDestinations || rawDestSummary;
+  }
+  if (!name) return '';
+  const words = name.split(/\s+/).filter(Boolean);
+  for (;;) {
+    let collapsed = false;
+    for (let size = Math.floor(words.length / 2); size >= 1; size -= 1) {
+      const tail = words.slice(-size).join(' ').toLowerCase();
+      const prev = words.slice(-size * 2, -size).join(' ').toLowerCase();
+      if (tail && tail === prev) {
+        words.splice(-size);
+        collapsed = true;
+        break;
+      }
+    }
+    if (!collapsed) return words.join(' ');
+  }
 }
 const parseCheckInToDate = (value: string | Date | null | undefined): Date | null => {
   if (!value) return null;
@@ -3955,6 +4027,8 @@ export function QuotationBuilderPage() {
       introduction: version.introduction,
       weblinkHeading: version.weblinkHeading ?? null,
       packageHeading: version.packageHeading ?? null,
+      coverTitleMode: version.coverTitleMode ?? null,
+      coverTitleCustom: version.coverTitleCustom ?? null,
       weblinkDurationText: version.weblinkDurationText ?? null,
       weblinkProfileDestination: version.weblinkProfileDestination ?? null,
       weblinkProfile: version.weblinkProfile ?? null,
@@ -9720,6 +9794,106 @@ export function QuotationBuilderPage() {
                       <p role="alert" className="mt-2 text-xs text-red-700">
                         {weblinkNameError}
                       </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* Cover Page / Package Title — Stylish PDF cover only. */}
+                <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <div className="p-4 sm:p-5">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Cover Page / Package Title
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Set the destination or package name that appears below the
+                      lead name on the first page of the Stylish PDF.
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm transition-colors hover:bg-slate-50">
+                        <input
+                          type="radio"
+                          name="cover-title-mode"
+                          className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-brand-600"
+                          checked={form.watch('coverTitleMode') !== 'CUSTOM'}
+                          onChange={() => {
+                            form.setValue('coverTitleMode', 'DESTINATION', {
+                              shouldDirty: true,
+                            });
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-slate-800">
+                            Use destination name
+                          </span>
+                          <span className="mt-0.5 block text-xs text-slate-500">
+                            Automatically use the first destination from the quotation.
+                          </span>
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm transition-colors hover:bg-slate-50">
+                        <input
+                          type="radio"
+                          name="cover-title-mode"
+                          className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-brand-600"
+                          checked={form.watch('coverTitleMode') === 'CUSTOM'}
+                          onChange={() => {
+                            const current = String(
+                              form.getValues('coverTitleCustom') ?? '',
+                            ).trim();
+                            if (!current) {
+                              const resolved = resolveCoverDefaultName({
+                                packageHeading: form.getValues('packageHeading'),
+                                title: form.getValues('title'),
+                                customerName: quotation.data?.customerName,
+                                itinerary: quotation.data?.query?.itinerary,
+                                destinationSummary: quotation.data?.destinationSummary,
+                                versionDestinationSummary:
+                                  builderVersion?.destinationSummary,
+                              });
+                              if (resolved) {
+                                form.setValue('coverTitleCustom', resolved, {
+                                  shouldDirty: true,
+                                });
+                              }
+                            }
+                            form.setValue('coverTitleMode', 'CUSTOM', {
+                              shouldDirty: true,
+                            });
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-slate-800">
+                            Use custom package name
+                          </span>
+                          <span className="mt-0.5 block text-xs text-slate-500">
+                            Enter a custom name for this quotation.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                    {form.watch('coverTitleMode') === 'CUSTOM' && (
+                      <div className="mt-3">
+                        <label
+                          htmlFor="cover-title-custom"
+                          className="text-sm font-medium text-slate-800"
+                        >
+                          Package / Destination Name
+                        </label>
+                        <input
+                          id="cover-title-custom"
+                          type="text"
+                          maxLength={200}
+                          placeholder="e.g. Spring in Kashmir, Family Getaway"
+                          value={String(form.watch('coverTitleCustom') ?? '')}
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            form.setValue('coverTitleCustom', raw === '' ? null : raw, {
+                              shouldDirty: true,
+                            });
+                          }}
+                          className={`${field} mt-1.5 w-full`}
+                        />
+                      </div>
                     )}
                   </div>
                 </section>

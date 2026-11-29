@@ -510,6 +510,10 @@ export interface QuotationPdfInput {
     title: string;
     introduction: string | null;
     currency: string;
+    // Stylish PDF cover title mode/name (Cover Page / Package Title setting).
+    // Absent/legacy means the existing destination resolution.
+    coverTitleMode?: string | null;
+    coverTitleCustom?: string | null;
     finalAmount: unknown;
     notes: string | null;
     perAdultPrice: unknown;

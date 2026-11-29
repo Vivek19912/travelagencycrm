@@ -1205,7 +1205,22 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     clean(input.quotation.destinationSummary) || clean(page1VersionExtra.destinationSummary);
   let page1PackageName = '';
   const page1GenericHeading = `custom package for ${page1Name}`.toLowerCase();
-  if (page1RawHeading && page1RawHeading.toLowerCase() !== page1GenericHeading) {
+  // Stylish-only custom cover title ("Cover Page / Package Title" setting).
+  // An explicit CUSTOM mode with a non-empty name wins and renders with the
+  // exact same styling/position below; every other case runs the legacy chain
+  // unchanged so default output stays byte-identical.
+  const coverTitleExtra = input.version as unknown as {
+    coverTitleMode?: unknown;
+    coverTitleCustom?: unknown;
+  };
+  const coverTitleCustom =
+    typeof coverTitleExtra.coverTitleMode === 'string' &&
+    coverTitleExtra.coverTitleMode.toUpperCase() === 'CUSTOM'
+      ? clean(coverTitleExtra.coverTitleCustom)
+      : '';
+  if (coverTitleCustom) {
+    page1PackageName = coverTitleCustom;
+  } else if (page1RawHeading && page1RawHeading.toLowerCase() !== page1GenericHeading) {
     page1PackageName = page1RawHeading;
   } else if (page1RawTitle) {
     let page1TitleClean = page1RawTitle;

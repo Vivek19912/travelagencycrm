@@ -1489,6 +1489,15 @@ export const quotationVersionInputSchema = z
     // Custom package heading for the third line of the public weblink hero.
     // Null/empty falls back to "Custom Package for [Lead]".
     packageHeading: optionalText(200),
+    // Stylish PDF cover title mode for the package/destination name below the
+    // lead name on page 1. DESTINATION (default, incl. legacy null) reuses the
+    // existing resolution (package heading → title → destinations); CUSTOM uses
+    // coverTitleCustom instead. Never affects weblink, Classic PDF or masters.
+    coverTitleMode: z.enum(['DESTINATION', 'CUSTOM']).nullable().optional(),
+    // Custom Stylish cover package name (same 200-char cap as packageHeading).
+    // Persisted independently of the mode so switching back and forth never
+    // loses the saved custom name.
+    coverTitleCustom: optionalText(200),
     // Per-quotation weblink display overrides (Weblink Display Settings).
     // Null/empty falls back to the automatically generated text; never
     // affects masters, itinerary, dates, pricing, or PDFs.

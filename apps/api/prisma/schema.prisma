@@ -3803,6 +3803,14 @@ model QuotationVersion {
   /// (destination / duration / package heading). Null for legacy versions,
   /// which fall back to "Custom Package for [Lead]".
   packageHeading               String?                @db.VarChar(200)
+  /// Stylish PDF cover title mode for the package/destination name below the
+  /// lead name on page 1. Null (legacy) and 'DESTINATION' reuse the existing
+  /// resolution (package heading → title → destinations); 'CUSTOM' uses
+  /// coverTitleCustom instead. Never affects weblink, Classic PDF or masters.
+  coverTitleMode               String?                @db.Text
+  /// Custom Stylish PDF cover package name (Stylish-only). Persisted
+  /// independently of coverTitleMode so switching modes never loses it.
+  coverTitleCustom             String?                @db.VarChar(200)
   /// Custom duration text for the public weblink hero + profile card,
   /// overriding the generated "N Nights / N+1 Days". Null for legacy
   /// versions, which keep the generated text. Display-only.

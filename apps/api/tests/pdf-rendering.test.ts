@@ -3893,3 +3893,68 @@ describe('PDF document title (native viewer toolbar)', () => {
     expect(infoTitleOf(pdf)).toBe('Mira Shah Package.pdf');
   });
 });
+
+describe('Stylish cover package title', () => {
+  const coverInput = (versionExtra: Record<string, unknown> = {}) => ({
+    company: footerEmptyCompanyForOverlap(),
+    quotation: quotationOverlap(),
+    version: { ...baseVersionOverlap(), ...versionExtra },
+    images: { cover: PNG_1PX },
+  });
+
+  it('uses the existing destination resolution by default (null mode)', async () => {
+    const pdf = await renderStylishQuotationPdf(
+      coverInput({ coverTitleMode: null, coverTitleCustom: null }),
+    );
+    // baseVersionOverlap title 'Kerala Escape' (no " for Mira Shah" suffix).
+    expect(pdfTextPage(pdf, 1)).toContain('Kerala Escape');
+  });
+
+  it('renders legacy versions without cover fields exactly like default', async () => {
+    const legacyVersion = { ...baseVersionOverlap() } as Record<string, unknown>;
+    delete legacyVersion.coverTitleMode;
+    delete legacyVersion.coverTitleCustom;
+    const [legacy, def] = await Promise.all([
+      renderStylishQuotationPdf(coverInput(legacyVersion)),
+      renderStylishQuotationPdf(coverInput()),
+    ]);
+    expect(pdfText(legacy)).toBe(pdfText(def));
+  });
+
+  it('uses the custom name in CUSTOM mode without touching anything else', async () => {
+    const base = coverInput();
+    const [custom, def] = await Promise.all([
+      renderStylishQuotationPdf(
+        coverInput({ coverTitleMode: 'CUSTOM', coverTitleCustom: 'My Special Escape' }),
+      ),
+      renderStylishQuotationPdf(base),
+    ]);
+    expect(pdfTextPage(custom, 1)).toContain('My Special Escape');
+    expect(pdfTextPage(custom, 1)).not.toContain('Kerala Escape');
+    // Same page count: only the text value changes, never layout.
+    expect(pdfTextPage(def, 1)).toContain('Kerala Escape');
+  });
+
+  it('falls back to the default chain when CUSTOM has an empty name', async () => {
+    const pdf = await renderStylishQuotationPdf(
+      coverInput({ coverTitleMode: 'CUSTOM', coverTitleCustom: '   ' }),
+    );
+    expect(pdfTextPage(pdf, 1)).toContain('Kerala Escape');
+  });
+
+  it('keeps packageHeading in default mode and lets CUSTOM override it', async () => {
+    const withHeading = await renderStylishQuotationPdf(
+      coverInput({ packageHeading: 'Honeymoon Special' }),
+    );
+    expect(pdfTextPage(withHeading, 1)).toContain('Honeymoon Special');
+    const overridden = await renderStylishQuotationPdf(
+      coverInput({
+        packageHeading: 'Honeymoon Special',
+        coverTitleMode: 'CUSTOM',
+        coverTitleCustom: 'My Special Escape',
+      }),
+    );
+    expect(pdfTextPage(overridden, 1)).toContain('My Special Escape');
+    expect(pdfTextPage(overridden, 1)).not.toContain('Honeymoon Special');
+  });
+});

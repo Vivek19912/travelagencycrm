@@ -260,6 +260,10 @@ export interface QuotationVersion {
   introduction: string | null;
   weblinkHeading: string | null;
   packageHeading: string | null;
+  // Stylish PDF cover title (Cover Page / Package Title). Null/legacy means
+  // the existing destination resolution; 'CUSTOM' uses coverTitleCustom.
+  coverTitleMode?: 'DESTINATION' | 'CUSTOM' | null;
+  coverTitleCustom?: string | null;
   weblinkDurationText: string | null;
   weblinkProfileDestination: string | null;
   // Per-item label/value/visibility overrides for the public weblink profile

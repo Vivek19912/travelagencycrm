@@ -1265,6 +1265,10 @@ function versionCreateData(
       introduction: normalized.introduction ?? null,
       weblinkHeading: normalized.weblinkHeading ?? null,
       packageHeading: normalized.packageHeading ?? null,
+      // Stylish PDF cover title (cover page package name). Null mode/legacy
+      // means the existing destination resolution; CUSTOM uses coverTitleCustom.
+      coverTitleMode: normalized.coverTitleMode ?? null,
+      coverTitleCustom: normalized.coverTitleCustom ?? null,
       weblinkDurationText: normalized.weblinkDurationText ?? null,
       weblinkProfileDestination: normalized.weblinkProfileDestination ?? null,
       weblinkProfile: (normalized.weblinkProfile
@@ -1425,6 +1429,16 @@ function fromVersion(source: FullVersion): QuotationVersionInput {
     title: source.title,
     weblinkHeading: source.weblinkHeading,
     packageHeading: source.packageHeading,
+    // Stylish cover title settings (new columns; cast keeps this compiling
+    // until the generated client is regenerated post-migration). Only the two
+    // known modes survive; anything else falls back to default resolution.
+    coverTitleMode: (() => {
+      const raw = (source as unknown as { coverTitleMode?: unknown }).coverTitleMode;
+      return raw === 'DESTINATION' || raw === 'CUSTOM' ? raw : undefined;
+    })(),
+    coverTitleCustom: (source as unknown as { coverTitleCustom?: unknown }).coverTitleCustom as
+      | QuotationVersionInput['coverTitleCustom']
+      | undefined,
     weblinkDurationText: source.weblinkDurationText,
     weblinkProfileDestination: source.weblinkProfileDestination,
     weblinkProfile: ((source as unknown as { weblinkProfile?: unknown }).weblinkProfile ??
