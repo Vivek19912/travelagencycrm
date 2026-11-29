@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../../services/pdf/color-emojis.js';
 import { DEJAVU_SANS, DEJAVU_SANS_BOLD } from '../../services/pdf/fonts.js';
 import { ROBOTO_BOLD } from '../../services/pdf/roboto-bold.js';
+import { optimizeStylishPdfImage } from '../../services/pdf/stylish-image-optimize.js';
 import {
   computePageHeight,
   htmlToLines,
@@ -600,7 +602,10 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
 
   const company = input.company;
   const consultant = input.consultant;
-  const styledLogo = company?.logo ? await prepareStylishLogo(company.logo) : null;
+  const preparedLogo = company?.logo ? await prepareStylishLogo(company.logo) : null;
+  const styledLogo = preparedLogo ? await optimizeStylishPdfImage(preparedLogo, 400) : null;
+  const headerImage = PAGE_HEADER_IMAGE ? await optimizeStylishPdfImage(PAGE_HEADER_IMAGE, 1240) : null;
+  const badgeImage = DAY_BADGE_IMAGE ? await optimizeStylishPdfImage(DAY_BADGE_IMAGE, 512) : null;
   const overviewIcons = {
     destination: await prepareStylishOverviewIcon(STYLISH_OVERVIEW_ICONS.destination),
     guest: await prepareStylishOverviewIcon(STYLISH_OVERVIEW_ICONS.guest),
@@ -613,6 +618,62 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   // Airplane artwork for flight-related Additional Price Item rows (same
   // asset family as the itinerary arc), background-cleared like the row icons.
   const flightsRowIcon = await prepareStylishOverviewIcon(STYLISH_SERVICE_ICONS.Flights);
+  // Stylish-only photo optimization (150 DPI display targets, never upscale;
+  // stored masters, records and other PDF styles are untouched).
+  const STYLISH_IMAGE_TARGETS = {
+    cover: 1240,
+    page1Hero: 1240,
+    flight: 1100,
+    flights: 1100,
+    hotels: 500,
+    services: 550,
+    sightseeing: 500,
+    itinerary: 500,
+    itineraryDocuments: 500,
+    destinationImages: 500,
+    page1Cards: 400,
+    airlines: 300,
+    expertProfile: 400,
+  } as const;
+  const optimizedBySource = new Map<Buffer, Buffer>();
+  {
+    const srcImages = input.images;
+    if (srcImages) {
+      const plan = new Map<Buffer, number>();
+      const want = (source: Buffer | null | undefined, target: number): void => {
+        if (!source) return;
+        const prev = plan.get(source);
+        if (prev === undefined || target > prev) plan.set(source, target);
+      };
+      want(srcImages.cover, STYLISH_IMAGE_TARGETS.cover);
+      want(srcImages.page1Hero, STYLISH_IMAGE_TARGETS.page1Hero);
+      want(srcImages.flight, STYLISH_IMAGE_TARGETS.flight);
+      want(srcImages.expertProfile, STYLISH_IMAGE_TARGETS.expertProfile);
+      for (const b of Object.values(srcImages.page1Cards ?? [])) want(b, STYLISH_IMAGE_TARGETS.page1Cards);
+      for (const b of Object.values(srcImages.hotels ?? [])) want(b, STYLISH_IMAGE_TARGETS.hotels);
+      for (const b of Object.values(srcImages.services ?? {})) want(b, STYLISH_IMAGE_TARGETS.services);
+      for (const b of Object.values(srcImages.sightseeing ?? {})) want(b, STYLISH_IMAGE_TARGETS.sightseeing);
+      for (const b of Object.values(srcImages.itinerary ?? {})) want(b, STYLISH_IMAGE_TARGETS.itinerary);
+      for (const b of Object.values(srcImages.itineraryDocuments ?? {}))
+        want(b, STYLISH_IMAGE_TARGETS.itineraryDocuments);
+      for (const b of Object.values(srcImages.destinationImages ?? {}))
+        want(b, STYLISH_IMAGE_TARGETS.destinationImages);
+      for (const b of Object.values(srcImages.airlines ?? {})) want(b, STYLISH_IMAGE_TARGETS.airlines);
+      for (const f of srcImages.flights ?? []) want(f.image, STYLISH_IMAGE_TARGETS.flights);
+      // Bounded concurrency: each sharp pipeline transiently holds a
+      // full-resolution copy, so avoid launching one per image at once.
+      const entries = [...plan];
+      const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
+        while (entries.length > 0) {
+          const next = entries.pop();
+          if (!next) return;
+          const [source, target] = next;
+          optimizedBySource.set(source, await optimizeStylishPdfImage(source, target));
+        }
+      });
+      await Promise.all(workers);
+    }
+  }
   const pricing = resolveQuotationPricing({ version: input.version, quotation: input.quotation });
   const numberedPages: number[] = [];
   let y = 0;
@@ -625,6 +686,49 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
    * constant — or long content would flow into the footer on shorter pages.
    */
   const bodyBottom = () => doc.page.height - FOOTER_RESERVE - BODY_FOOTER_GAP;
+
+  /**
+   * Narrow structural view of a PDFKit image instance. PDFKit embeds the
+   * instance on first use (`if (!image.obj) image.embed(this)`) and reuses
+   * the same XObject on later placements, so holding one instance per
+   * identical bytes deduplicates repeated photos across pages. This mirrors
+   * PDFKit 0.19.1's image() source branch (`src.width && src.height`) and
+   * its public openImage() constructor; no internals are touched.
+   */
+  interface ReusablePdfImage {
+    width: number;
+    height: number;
+  }
+  interface PdfDocumentImageApi {
+    openImage(src: Buffer): ReusablePdfImage;
+    image(
+      src: ReusablePdfImage,
+      x: number,
+      y: number,
+      options: {
+        width?: number;
+        height?: number;
+        fit?: [number, number];
+        cover?: [number, number];
+        align?: 'center' | 'left' | 'right';
+        valign?: 'center' | 'top' | 'bottom';
+      },
+    ): unknown;
+  }
+  const pdfDocumentImages = doc as unknown as PdfDocumentImageApi;
+  const pdfImageObjects = new Map<string, ReusablePdfImage>();
+  const openPdfImage = (value: Buffer): ReusablePdfImage | null => {
+    try {
+      const key = createHash('sha256').update(value).digest('hex');
+      const hit = pdfImageObjects.get(key);
+      if (hit) return hit;
+      const instance = pdfDocumentImages.openImage(value);
+      pdfImageObjects.set(key, instance);
+      return instance;
+    } catch {
+      return null;
+    }
+  };
 
   const drawImage = (
     value: PdfImage,
@@ -639,6 +743,14 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     if (!value) return false;
     let saved = false;
     try {
+      // Swap in the pre-optimized bytes for this exact source buffer;
+      // unplanned (tiny asset) buffers embed as before.
+      const actual = optimizedBySource.get(value) ?? value;
+      // One shared XObject per identical bytes: repeated placements (page
+      // headers, reused photos) reference a single embedded object while
+      // keeping independent positioning, scaling and clipping.
+      const img = openPdfImage(actual);
+      if (!img) return false;
       // Contain-fitted photos rarely fill the box: clip the actually
       // rendered (centered, fitted) rect so the visible photo corners are
       // rounded instead of the photo's own sharp edges showing inside the
@@ -648,24 +760,21 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       let clipW = width;
       let clipH = height;
       let clipRadius = radius;
-      if (clipToContent && mode === 'contain') {
-        const dims = pdfImageDimensions(value);
-        if (dims) {
-          const clip = containedImageClip({
-            srcW: dims.width,
-            srcH: dims.height,
-            boxX: x,
-            boxY: top,
-            boxW: width,
-            boxH: height,
-            radius,
-          });
-          clipX = clip.x;
-          clipTop = clip.y;
-          clipW = clip.width;
-          clipH = clip.height;
-          clipRadius = clip.radius;
-        }
+      if (clipToContent && mode === 'contain' && img.width > 0 && img.height > 0) {
+        const clip = containedImageClip({
+          srcW: img.width,
+          srcH: img.height,
+          boxX: x,
+          boxY: top,
+          boxW: width,
+          boxH: height,
+          radius,
+        });
+        clipX = clip.x;
+        clipTop = clip.y;
+        clipW = clip.width;
+        clipH = clip.height;
+        clipRadius = clip.radius;
       }
       doc.save();
       if (clipRadius > 0)
@@ -673,7 +782,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       else doc.rect(clipX, clipTop, clipW, clipH);
       doc.clip();
       saved = true;
-      doc.image(value, x, top, {
+      pdfDocumentImages.image(img, x, top, {
         ...(mode === 'cover' ? { cover: [width, height] } : { fit: [width, height] }),
         align: 'center',
         valign: 'center',
@@ -740,7 +849,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
   };
 
   const pageHeader = () => {
-    if (!drawImage(PAGE_HEADER_IMAGE, 0, 0, W, 71.3, 'contain', 0)) {
+    if (!drawImage(headerImage, 0, 0, W, 71.3, 'contain', 0)) {
       doc.rect(0, 0, W, 71.3).fill('#f7f1e7');
     }
     doc
@@ -2665,13 +2774,15 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
             });
         };
         let badgeDrawn = false;
-        if (DAY_BADGE_IMAGE) {
+        if (badgeImage) {
           try {
             const badgeScale = 30 / 312;
             const badgeW = 1280 * badgeScale;
             const badgeImgX = badgeX - 141 * badgeScale;
             const badgeImgY = badgeY - 206 * badgeScale;
-            doc.image(DAY_BADGE_IMAGE, badgeImgX, badgeImgY, { width: badgeW });
+            const badgeInstance = openPdfImage(badgeImage);
+            if (!badgeInstance) throw new Error('day badge unavailable');
+            pdfDocumentImages.image(badgeInstance, badgeImgX, badgeImgY, { width: badgeW });
             const dayLabel = `Day ${dayNum}`;
             // Complete label, one string: the PNG Day is masked out of the
             // API asset, and "Day N" is drawn in white Roboto Bold,

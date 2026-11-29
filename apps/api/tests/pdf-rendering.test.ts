@@ -2368,7 +2368,9 @@ describe('PDF rendering with long content', () => {
       company,
       quotation: quotationOverlap(),
       version: versionWithImage,
-      images: { cover: PNG_1PX, services: [PNG_1PX] },
+      // Distinct bytes from the cover so Stylish-side dedup cannot merge them;
+      // Classic embeds each placement separately either way.
+      images: { cover: PNG_1PX, services: [PNG_1PX_RED] },
     });
     expect(isPdf(classicWithImage)).toBe(true);
     const classicWithoutImage = await renderQuotationPdf({
@@ -2388,7 +2390,9 @@ describe('PDF rendering with long content', () => {
     };
     const stylishWithImage = await renderStylishQuotationPdf({
       ...stylishInputBase,
-      images: { cover: PNG_1PX, services: [PNG_1PX] },
+      // Distinct bytes from the cover: identical buffers intentionally share
+      // one embedded XObject after dedup, which would not raise the count.
+      images: { cover: PNG_1PX, services: [PNG_1PX_RED] },
     });
     expect(isPdf(stylishWithImage)).toBe(true);
     const stylishWithoutImage = await renderStylishQuotationPdf({
