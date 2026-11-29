@@ -115,6 +115,11 @@ const envSchema = z.object({
   AWS_S3_FORCE_PATH_STYLE: booleanWithDefault(false),
   AWS_S3_SERVER_SIDE_ENCRYPTION: z.enum(['AES256', 'aws:kms']).default('AES256'),
   AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS: intWithDefault(300),
+  // Dedicated lifetime for quotation PDF view/download URLs (inline + attachment,
+  // history, email and public-weblink PDF links). Isolated so raising it does
+  // not lengthen customer/vendor/booking/master media URLs which keep using
+  // AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS or their own per-type TTLs.
+  QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS: intWithDefault(21600),
   // Phase 3 Custom Domain: the stable CNAME target customers point their
   // subdomain at (the existing application hostname), and the HTTPS listener
   // that customer certificates are attached to. Empty in local/test where the

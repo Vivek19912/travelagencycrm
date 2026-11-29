@@ -4595,14 +4595,21 @@ export const quotationsService = {
       document.fileName.endsWith('-stylish-quotation.pdf')
         ? stylishPdfDownloadFileName(quotation.customerName)
         : document.fileName;
+    // Quotation PDFs (view + download, history, attachments served here) use the
+    // dedicated 6-hour TTL. Non-PDF quotation attachments keep the shared
+    // default so unrelated storage lifetimes are unchanged.
+    const ttl =
+      document.documentType === 'QUOTATION_PDF'
+        ? env.QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS
+        : env.AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS;
     return {
       url: await storageService.createDownloadUrl(
         document.objectKey,
         displayFileName,
-        undefined,
+        ttl,
         disposition,
       ),
-      expiresInSeconds: env.AWS_S3_PRESIGNED_URL_EXPIRY_SECONDS,
+      expiresInSeconds: ttl,
     };
   },
 
@@ -4911,7 +4918,11 @@ export const quotationsService = {
         })
       : null;
     const pdfUrl = pdfDocument
-      ? await storageService.createDownloadUrl(pdfDocument.objectKey, pdfDocument.fileName)
+      ? await storageService.createDownloadUrl(
+          pdfDocument.objectKey,
+          pdfDocument.fileName,
+          env.QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS,
+        )
       : undefined;
     const company = await prisma.company.findUniqueOrThrow({
       where: { id: auth.companyId },
@@ -5217,7 +5228,11 @@ export const quotationsService = {
     let downloadUrl: string | null = null;
     if (document) {
       try {
-        downloadUrl = await storageService.createDownloadUrl(document.objectKey, document.fileName);
+        downloadUrl = await storageService.createDownloadUrl(
+          document.objectKey,
+          document.fileName,
+          env.QUOTATION_PDF_PRESIGNED_URL_EXPIRY_SECONDS,
+        );
       } catch {
         // A missing or temporarily unavailable object must not hide the
         // customer-safe quotation itself. Staff can regenerate the PDF.
