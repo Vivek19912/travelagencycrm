@@ -1,25 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  HOTEL_IMAGE_MIME_TYPES,
-  HOTEL_MEAL_PLAN_TYPES,
-  PERMISSIONS,
-  type HotelInput,
-  type HotelMealPlanType,
-} from '@interscale/shared';
+import { HOTEL_IMAGE_MIME_TYPES, PERMISSIONS, type HotelInput } from '@interscale/shared';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
   approveHotelImage,
   confirmHotelImage,
-  createMealPlan,
-  createMealPlanMonthPrice,
-  createMealPlanSeason,
-  createRoomType,
-  createRoomTypeMonthPrice,
-  createRoomTypeSeason,
   deleteHotelImage,
   hotelImageUrl,
   reorderHotelImages,
@@ -32,8 +20,6 @@ import {
   useUpdateHotel,
 } from '@/features/masters/masters.api';
 import { fieldClass, MasterHeader } from './MasterUi';
-import { HotelPlansEditor } from './HotelPlansEditor';
-import { emptyPlanDraft, HotelPlanDraftPanel, type PlanDraft } from './HotelPlanDraftPanel';
 import { MasterImageGalleryField, useMasterImageGallery } from './MasterImageGallery';
 
 const LARGE = new URLSearchParams('pageSize=100&status=ACTIVE');
@@ -42,8 +28,6 @@ const LARGE = new URLSearchParams('pageSize=100&status=ACTIVE');
 const MAX_DEFAULT_HOTELS_PER_DESTINATION = 10;
 
 const HOTEL_HEADER = 'bg-gradient-to-r from-brand-700 to-blue-600';
-const ROOM_HEADER = 'bg-emerald-600';
-const MEAL_HEADER = 'bg-teal-600';
 
 interface FormValues {
   destinationId: string;
@@ -127,8 +111,6 @@ export function HotelFormPage() {
   const { hasPermission } = useAuth();
   const canManageMedia = hasPermission(PERMISSIONS.MASTER_HOTELS_MANAGE_MEDIA);
   const [formError, setFormError] = useState('');
-  const [roomDrafts, setRoomDrafts] = useState<PlanDraft[]>([emptyPlanDraft()]);
-  const [mealDrafts, setMealDrafts] = useState<PlanDraft[]>([emptyPlanDraft()]);
   const form = useForm<FormValues>({ defaultValues: empty });
   const destinationId = form.watch('destinationId');
   const destinationDetail = useDestination(destinationId || undefined);
@@ -191,88 +173,6 @@ export function HotelFormPage() {
   if (hotelId && hotel.isError) return <Navigate to="/masters/hotels" replace />;
   const mutation = hotelId ? update : create;
 
-  const persistDrafts = async (id: string) => {
-    const knownRoomIds = new Set<string>();
-    for (const draft of roomDrafts) {
-      if (!draft.name.trim()) continue;
-      const saved = await createRoomType(id, {
-        name: draft.name.trim(),
-        description: draft.description.trim() || null,
-        status: 'ACTIVE',
-        currency: draft.currency || 'INR',
-        ...(draft.price.trim()
-          ? { sellingPrice: numberOrNull(draft.price) }
-          : {}),
-        ...(draft.extraBedPrice.trim()
-          ? { extraBedPrice: numberOrNull(draft.extraBedPrice) }
-          : {}),
-        ...(draft.childWithoutBedPrice.trim()
-          ? { childWithoutBedPrice: numberOrNull(draft.childWithoutBedPrice) }
-          : {}),
-      });
-      const created = saved.roomTypes.find((room) => !knownRoomIds.has(room.id));
-      if (!created) continue;
-      knownRoomIds.add(created.id);
-      for (const month of draft.monthRates) {
-        if (!month.month) continue;
-        await createRoomTypeMonthPrice(id, created.id, {
-          month: Number(month.month),
-          price: month.price.trim() === '' ? null : Number(month.price),
-          extraBedPrice: (month.extraBedPrice ?? '').trim() === '' ? null : Number(month.extraBedPrice),
-          childWithoutBedPrice: (month.childWithoutBedPrice ?? '').trim() === '' ? null : Number(month.childWithoutBedPrice),
-          currency: month.currency || 'INR',
-        } as never);
-      }
-      for (const season of draft.seasonRates) {
-        if (!season.name.trim() || !season.startDate || !season.endDate) continue;
-        await createRoomTypeSeason(id, created.id, {
-          name: season.name.trim(),
-          startDate: new Date(`${season.startDate}T00:00:00.000Z`),
-          endDate: new Date(`${season.endDate}T00:00:00.000Z`),
-          price: season.price.trim() === '' ? null : Number(season.price),
-          extraBedPrice: (season.extraBedPrice ?? '').trim() === '' ? null : Number(season.extraBedPrice),
-          childWithoutBedPrice: (season.childWithoutBedPrice ?? '').trim() === '' ? null : Number(season.childWithoutBedPrice),
-          currency: season.currency || 'INR',
-        } as never);
-      }
-    }
-    const knownMealIds = new Set<string>();
-    for (const draft of mealDrafts) {
-      if (!draft.name.trim()) continue;
-      const saved = await createMealPlan(id, {
-        name: draft.name.trim(),
-        description: draft.description.trim() || null,
-        type: 'CUSTOM' as HotelMealPlanType,
-        status: 'ACTIVE',
-        currency: draft.currency || 'INR',
-        ...(draft.price.trim()
-          ? { sellingPrice: numberOrNull(draft.price) }
-          : {}),
-      });
-      const created = saved.mealPlans.find((plan) => !knownMealIds.has(plan.id));
-      if (!created) continue;
-      knownMealIds.add(created.id);
-      for (const month of draft.monthRates) {
-        if (!month.month) continue;
-        await createMealPlanMonthPrice(id, created.id, {
-          month: Number(month.month),
-          price: month.price.trim() === '' ? null : Number(month.price),
-          currency: month.currency || 'INR',
-        });
-      }
-      for (const season of draft.seasonRates) {
-        if (!season.name.trim() || !season.startDate || !season.endDate) continue;
-        await createMealPlanSeason(id, created.id, {
-          name: season.name.trim(),
-          startDate: new Date(`${season.startDate}T00:00:00.000Z`),
-          endDate: new Date(`${season.endDate}T00:00:00.000Z`),
-          price: season.price.trim() === '' ? null : Number(season.price),
-          currency: season.currency || 'INR',
-        });
-      }
-    }
-  };
-
   const submit = form.handleSubmit(async (values) => {
     setFormError('');
     imageGallery.clearError();
@@ -326,7 +226,6 @@ export function HotelFormPage() {
       const saved = hotelId
         ? await update.mutateAsync(base)
         : await create.mutateAsync({ ...base, status: 'ACTIVE' } as HotelInput);
-      if (!hotelId) await persistDrafts(saved.id);
       if (canManageMedia) await imageGallery.persist(saved.id);
       navigate(`/masters/hotels/${saved.id}`);
     } catch (error) {
@@ -363,7 +262,7 @@ export function HotelFormPage() {
             {formError || mutation.error?.message}
           </div>
         )}
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div>
           <SectionCard title="Hotel Information" headerClass={HOTEL_HEADER}>
             <div className="grid gap-5 lg:grid-cols-2">
               <div className="space-y-4">
@@ -501,38 +400,9 @@ export function HotelFormPage() {
               </div>
             </div>
           </SectionCard>
-
-          <div className="space-y-5">
-            {hotelId && hotel.data ? (
-              <>
-                <HotelPlansEditor kind="room" hotel={hotel.data} headerClass={ROOM_HEADER} />
-                <HotelPlansEditor
-                  kind="meal"
-                  hotel={hotel.data}
-                  mealTypes={HOTEL_MEAL_PLAN_TYPES}
-                  headerClass={MEAL_HEADER}
-                />
-              </>
-            ) : (
-              <>
-                <HotelPlanDraftPanel
-                  kind="room"
-                  headerClass={ROOM_HEADER}
-                  drafts={roomDrafts}
-                  onChange={setRoomDrafts}
-                />
-                <HotelPlanDraftPanel
-                  kind="meal"
-                  headerClass={MEAL_HEADER}
-                  drafts={mealDrafts}
-                  onChange={setMealDrafts}
-                />
-              </>
-            )}
-          </div>
         </div>
 
-        <div className="sticky bottom-0 flex justify-end gap-2 rounded-xl border bg-card/95 p-4 shadow-lg backdrop-blur">
+        <div className="flex justify-end gap-2">
           <Link to={hotelId ? `/masters/hotels/${hotelId}` : '/masters/hotels'}>
             <Button variant="secondary">Cancel</Button>
           </Link>
