@@ -415,6 +415,25 @@ export function formatAgeList(ages: unknown): string | null {
 }
 
 /**
+ * Format stored CWB/CWOB age arrays with explicit year units: `8 years, 9 years`
+ * (`1 year` singular, order preserved). Same null/empty/invalid semantics as
+ * {@link formatAgeList} — absent data yields null so the age line is omitted.
+ * CWB/CWOB ages are contractually stored in years; infant ages stay on
+ * {@link formatInfantAgeList} (months). Shared by the Stylish PDF Trip Overview
+ * and the Weblink so both render identical traveler ages from one source.
+ * Classic PDF keeps legacy {@link formatAgeList} output untouched.
+ */
+export function formatChildAgeListYears(ages: unknown): string | null {
+  if (!Array.isArray(ages)) return null;
+  const list = ages
+    .filter((age) => age != null && `${age}`.trim() !== '')
+    .map((age) => Number(age))
+    .filter((age) => Number.isFinite(age) && age >= 0);
+  if (!list.length) return null;
+  return list.map((age) => `${age} year${age === 1 ? '' : 's'}`).join(', ');
+}
+
+/**
  * Format a stored infant-age array for display: `8 months`, `8 months, 10 months`.
  *
  * Infant ages are contractually stored in months (the Lead form collects

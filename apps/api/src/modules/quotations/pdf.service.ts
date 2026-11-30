@@ -367,9 +367,10 @@ function normalizePdfMealMode(value: string | null | undefined): string | null {
  * Per-meal mode label, mirroring the public weblink's itineraryMealLabel so the
  * PDF never infers "(Hotel)" from breakfast/hotel-stay defaults. The meal's own
  * saved preference wins; the shared legacy mealMode is used only when the meal
- * has no per-meal preference.
+ * has no per-meal preference. Exported for the Stylish renderer so both PDFs
+ * share one canonical mapping.
  */
-function pdfMealModeLabel(
+export function pdfMealModeLabel(
   pref: { mode?: string | null; transferDetails?: string | null } | undefined,
   legacyMode: string | null | undefined,
 ): string | null {

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import {
-  formatAgeList,
+  formatChildAgeListYears,
   formatInfantAgeList,
   flightRecordPrefix,
   isItineraryActivityTitleDuplicate,
@@ -34,6 +34,7 @@ import {
   computePageHeight,
   htmlToLines,
   htmlToRichTextLines,
+  pdfMealModeLabel,
   PDF_TOP_MARGIN,
   type PdfRichTextLine,
   type QuotationPdfInput,
@@ -226,9 +227,44 @@ type SightDay = {
   dailyTransfer?: string | null;
   meals?: { breakfast?: boolean; lunch?: boolean; dinner?: boolean };
   mealMode?: string | null;
+  /** Per-meal independent mode + optional transfer details (matches Classic/weblink). */
+  mealPreferences?: {
+    breakfast?: { mode?: string | null; transferDetails?: string | null };
+    lunch?: { mode?: string | null; transferDetails?: string | null };
+    dinner?: { mode?: string | null; transferDetails?: string | null };
+  };
   mealsText?: string | null;
   activities?: SightActivity[];
 };
+
+/**
+ * Stylish day-wise itinerary meal line. Mirrors the weblink's
+ * `itineraryMealsLabel` and the Classic PDF: every selected meal renders with
+ * its own saved preference (legacy `mealMode` only when a meal has no
+ * per-meal preference), joined for the narrow day header. Returns null when
+ * no meal is selected so the Meals row is omitted. Exported for tests.
+ */
+export function stylishDayMealsText(day: {
+  meals?: { breakfast?: boolean; lunch?: boolean; dinner?: boolean };
+  mealMode?: string | null;
+  mealPreferences?: {
+    breakfast?: { mode?: string | null; transferDetails?: string | null };
+    lunch?: { mode?: string | null; transferDetails?: string | null };
+    dinner?: { mode?: string | null; transferDetails?: string | null };
+  };
+  mealsText?: string | null;
+}): string | null {
+  if (day.mealsText) return day.mealsText;
+  const parts = (['breakfast', 'lunch', 'dinner'] as const)
+    .map((key) => {
+      if (!day.meals?.[key]) return null;
+      const name = key.charAt(0).toUpperCase() + key.slice(1);
+      const label = pdfMealModeLabel(day.mealPreferences?.[key], day.mealMode);
+      return label ? `${name} (${label})` : name;
+    })
+    .filter(Boolean) as string[];
+  return parts.length ? parts.join(' • ') : null;
+}
 
 type PdfImage = Buffer | null | undefined;
 
@@ -1713,11 +1749,11 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     ],
     ...(() => {
       const ageBits = [
-        formatAgeList(input.quotation.childrenWithBedAges)
-          ? `CWB: ${formatAgeList(input.quotation.childrenWithBedAges)}`
+        formatChildAgeListYears(input.quotation.childrenWithBedAges)
+          ? `CWB: ${formatChildAgeListYears(input.quotation.childrenWithBedAges)}`
           : null,
-        formatAgeList(input.quotation.childrenWithoutBedAges)
-          ? `CWOB: ${formatAgeList(input.quotation.childrenWithoutBedAges)}`
+        formatChildAgeListYears(input.quotation.childrenWithoutBedAges)
+          ? `CWOB: ${formatChildAgeListYears(input.quotation.childrenWithoutBedAges)}`
           : null,
         formatInfantAgeList(input.quotation.infantAges)
           ? `Inf: ${formatInfantAgeList(input.quotation.infantAges)}`
@@ -2703,13 +2739,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         const dateStr = rawDate && rawDate !== 'As advised' ? rawDate : null;
         const cityStr = (day.city ?? '').trim() || null;
         const hasDateRow = Boolean(dateStr || cityStr);
-        const mealText =
-          day.mealsText ||
-          (day.meals?.breakfast
-            ? `Breakfast (${day.mealMode === 'NO_TRANSFER' ? 'No Transfer' : 'Hotel'})`
-            : null) ||
-          (day.meals?.lunch ? 'Lunch' : null) ||
-          (day.meals?.dinner ? 'Dinner' : null);
+        const mealText = stylishDayMealsText(day);
         doc.font('Bold').fontSize(10.8); // 9 x 1.2: meals label measure (non-heading)
         const mealLabelW = mealText ? doc.widthOfString('Meals:') : 0;
         const mealTextW = titleW - mealLabelW - 20;
