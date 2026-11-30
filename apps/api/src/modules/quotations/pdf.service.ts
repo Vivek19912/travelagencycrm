@@ -453,6 +453,20 @@ export interface QuotationPdfConsultant {
   email: string | null;
 }
 
+/**
+ * Quotation creator's business contact for the Stylish Thank You page.
+ * Resolved server-side from the quotation's original `createdById` (never
+ * from the current session, last editor, or PDF generator) and scoped to the
+ * quotation's tenant. Nulls stay null: the renderer must never fall back to
+ * the account owner's contact details. Classic PDF ignores this field.
+ */
+export interface QuotationPdfCreatorContact {
+  phone: string | null;
+  /** Dedicated WhatsApp number; null when the creator has none saved. */
+  whatsapp: string | null;
+  email: string | null;
+}
+
 /** Resolved Destination Expert data, mirroring the public weblink payload. */
 export interface QuotationPdfDestinationExpert {
   fullName: string;
@@ -472,6 +486,8 @@ export interface QuotationPdfDestinationExpert {
 export interface QuotationPdfInput {
   company?: QuotationPdfCompany | null;
   consultant?: QuotationPdfConsultant | null;
+  /** Original quotation creator's contact for the Stylish Thank You page. */
+  creatorContact?: QuotationPdfCreatorContact | null;
   /** Resolved Destination Expert (server-side), when the quotation enables one. */
   destinationExpert?: QuotationPdfDestinationExpert | null;
   /**

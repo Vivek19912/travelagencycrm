@@ -4119,10 +4119,16 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
     }
     doc.restore();
   };
+  // Thank-you contact cards always show the ORIGINAL quotation creator (never
+  // the account owner, current session user, last editor, or PDF generator).
+  // `creatorContact` is resolved server-side from the quotation's immutable
+  // createdById within the quotation's tenant. Missing values render as a
+  // dash — they must never fall back to another person's details.
+  const creatorContact = input.creatorContact ?? null;
   const contactCards = [
-    ['phone', 'CALL US', company?.phone],
-    ['message', 'WHATSAPP', company?.phone],
-    ['email', 'EMAIL US', company?.email],
+    ['phone', 'CALL US', creatorContact?.phone ?? null],
+    ['message', 'WHATSAPP', creatorContact?.whatsapp ?? creatorContact?.phone ?? null],
+    ['email', 'EMAIL US', creatorContact?.email ?? null],
     ['web', 'VISIT US', company?.website],
   ] as const;
   contactCards.forEach(([icon, label, value], index) => {

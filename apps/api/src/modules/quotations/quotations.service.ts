@@ -2028,6 +2028,34 @@ async function resolvePdfConsultant(
   };
 }
 
+/**
+ * Contact details of the user who originally created the quotation, for the
+ * Stylish Thank You page (CALL US / WHATSAPP / EMAIL US cards).
+ *
+ * Strictly the original creator: resolved from the quotation's immutable
+ * `createdById` (set once at creation, never rewritten by edits), scoped to
+ * the quotation's tenant with soft-deleted accounts excluded. No fallback to
+ * the lead assignee, the current session user, or the account owner — a
+ * missing creator (or missing value) surfaces as null so the renderer shows a
+ * dash instead of another person's contact details.
+ */
+async function resolvePdfCreatorContact(
+  companyId: string,
+  createdById: string | null | undefined,
+): Promise<{ phone: string | null; whatsapp: string | null; email: string | null } | null> {
+  if (!createdById) return null;
+  const creator = await prisma.user.findFirst({
+    where: { id: createdById, companyId, deletedAt: null },
+    select: { phone: true, whatsappNumber: true, email: true },
+  });
+  if (!creator) return null;
+  return {
+    phone: creator.phone ?? null,
+    whatsapp: creator.whatsappNumber ?? null,
+    email: creator.email,
+  };
+}
+
 /** Stored links may resolve against their tenant owner or the one System company. */
 async function linkedMasterOwnerCompanyIds(tenantCompanyId: string): Promise<string[]> {
   const systemCompanyId = await getSystemCompanyId();
@@ -3795,6 +3823,11 @@ export const quotationsService = {
     };
     // Page-1 consultant strip: prepared-by/creator → lead assignee → company.
     const consultant = await resolvePdfConsultant(auth.companyId, quotation, company);
+    // Thank-you page contact cards: strictly the original quotation creator.
+    // Resolved here (not in the renderer) so the tenant-scoped lookup stays
+    // beside the other server-side PDF resolutions, and regeneration by any
+    // team member keeps showing the creator — never the current user.
+    const creatorContact = await resolvePdfCreatorContact(auth.companyId, quotation.createdById);
 
     // Weblink PDF renders the live public weblink in a real browser, so it
     // needs no server-resolved presentations or image buffers — skip that
@@ -4479,6 +4512,7 @@ export const quotationsService = {
     const pdfInput: QuotationPdfInput = {
       company,
       consultant,
+      ...(creatorContact ? { creatorContact } : {}),
       quotation: {
         ...quotation,
         durationNights: resolveItineraryNights(quotation.query?.itinerary),
