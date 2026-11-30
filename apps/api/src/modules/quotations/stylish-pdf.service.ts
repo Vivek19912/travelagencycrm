@@ -57,6 +57,23 @@ const BODY_FOOTER_GAP = 769 - BODY_BOTTOM;
 const NAVY = '#17386f';
 const NAVY_DARK = '#10254d';
 const GOLD = '#fdbb16';
+/** Gold disc radius behind each Thank You contact glyph. Unchanged by design. */
+export const THANK_YOU_DISC_RADIUS = 15;
+/** Minimum padding (pt) every contact glyph must keep inside its gold disc. */
+export const THANK_YOU_GLYPH_MIN_PADDING = 4;
+/**
+ * Maximum distance (pt) of any drawn point of a Thank You contact glyph from
+ * the gold disc centre. Phone: the Material handset bbox spans 1.25x the disc
+ * radius. Message: bubble outer edge (r 7 + half stroke) vs the tail tip,
+ * whichever reaches further. Exported so tests guard the "complete, centred
+ * and padded" guarantee against future glyph edits.
+ */
+export function thankYouContactIconExtent(kind: 'phone' | 'message'): number {
+  if (kind === 'phone') return (THANK_YOU_DISC_RADIUS * 1.25) / 2;
+  const bubbleOuter = 7 + 1.35 / 2;
+  const tailTip = Math.hypot(6.2, 7.4) + 1.35 / 2;
+  return Math.max(bubbleOuter, tailTip);
+}
 const TEAL = '#0a6f98';
 const GREEN = '#0ea36d';
 const RED = '#d93045';
@@ -241,8 +258,8 @@ type SightDay = {
  * Stylish day-wise itinerary meal line. Mirrors the weblink's
  * `itineraryMealsLabel` and the Classic PDF: every selected meal renders with
  * its own saved preference (legacy `mealMode` only when a meal has no
- * per-meal preference), joined for the narrow day header. Returns null when
- * no meal is selected so the Meals row is omitted. Exported for tests.
+ * per-meal preference), comma-joined for the narrow day header. Returns null
+ * when no meal is selected so the Meals row is omitted. Exported for tests.
  */
 export function stylishDayMealsText(day: {
   meals?: { breakfast?: boolean; lunch?: boolean; dinner?: boolean };
@@ -263,7 +280,7 @@ export function stylishDayMealsText(day: {
       return label ? `${name} (${label})` : name;
     })
     .filter(Boolean) as string[];
-  return parts.length ? parts.join(' • ') : null;
+  return parts.length ? parts.join(', ') : null;
 }
 
 type PdfImage = Buffer | null | undefined;
@@ -2742,7 +2759,7 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         const mealText = stylishDayMealsText(day);
         doc.font('Bold').fontSize(10.8); // 9 x 1.2: meals label measure (non-heading)
         const mealLabelW = mealText ? doc.widthOfString('Meals:') : 0;
-        const mealTextW = titleW - mealLabelW - 20;
+        const mealTextW = titleW - mealLabelW - 10;
         doc.font('Body').fontSize(10.8); // 9 x 1.2: meal text measure (non-heading)
         const mealsH = mealText ? Math.max(14, doc.heightOfString(mealText, { width: mealTextW })) : 0;
         const transfer = transferLabel(activity.dailyTransfer ?? day.dailyTransfer);
@@ -2943,9 +2960,8 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
         }
         if (mealText) {
           doc.font('Bold').fontSize(10.8).fillColor(NAVY).text('Meals:', dayX, cy, { width: mealLabelW + 2 }); // 9 x 1.2: meals label (non-heading)
-          const dotCx = dayX + mealLabelW + 10;
-          doc.save().fillColor(GOLD).circle(dotCx + 2, cy + 5, 4).fill().restore();
-          doc.font('Body').fontSize(10.8).fillColor(INK).text(mealText, dotCx + 10, cy, { width: mealTextW }); // 9 x 1.2: meal text (non-heading)
+          const mealTextX = dayX + mealLabelW + 10;
+          doc.font('Body').fontSize(10.8).fillColor(INK).text(mealText, mealTextX, cy, { width: mealTextW }); // 9 x 1.2: meal text (non-heading)
           cy += mealsH + 8;
         }
         if (transfer) {
@@ -4040,29 +4056,52 @@ export async function renderStylishQuotationPdf(input: QuotationPdfInput): Promi
       { width: W - 180, align: 'center', lineGap: 2 },
     );
   type ContactIcon = 'phone' | 'message' | 'email' | 'web';
+  // Official Material "call" receiver silhouette (Google, Apache 2.0) — the
+  // same glyph as the Page 1 footer handset. Its 18-unit bbox is scaled to
+  // span 1.25x the given radius and centred on (cx, cy), so both handset ends
+  // keep generous padding inside the gold disc. Single filled path, solid navy
+  // (inherits the caller's fill colour). No stroke, so no miter spikes.
+  const drawGoldHandset = (cx: number, cy: number, radius: number) => {
+    const k = radius * 0.06944;
+    doc.moveTo(cx + 8.01 * k, cy + 3.38 * k);
+    doc.bezierCurveTo(cx + 6.78 * k, cy + 3.38 * k, cx + 5.59 * k, cy + 3.18 * k, cx + 4.48 * k, cy + 2.82 * k);
+    doc.bezierCurveTo(cx + 4.13 * k, cy + 2.7 * k, cx + 3.74 * k, cy + 2.79 * k, cx + 3.47 * k, cy + 3.06 * k);
+    doc.lineTo(cx + 1.9 * k, cy + 5.03 * k);
+    doc.bezierCurveTo(cx - 0.93 * k, cy + 3.68 * k, cx - 3.58 * k, cy + 1.13 * k, cx - 4.99 * k, cy - 1.8 * k);
+    doc.lineTo(cx - 3.04 * k, cy - 3.46 * k);
+    doc.bezierCurveTo(cx - 2.77 * k, cy - 3.74 * k, cx - 2.69 * k, cy - 4.13 * k, cx - 2.8 * k, cy - 4.48 * k);
+    doc.bezierCurveTo(cx - 3.17 * k, cy - 5.59 * k, cx - 3.36 * k, cy - 6.78 * k, cx - 3.36 * k, cy - 8.01 * k);
+    doc.bezierCurveTo(cx - 3.36 * k, cy - 8.55 * k, cx - 3.81 * k, cy - 9.0 * k, cx - 4.35 * k, cy - 9.0 * k);
+    doc.lineTo(cx - 7.81 * k, cy - 9.0 * k);
+    doc.bezierCurveTo(cx - 8.35 * k, cy - 9.0 * k, cx - 9.0 * k, cy - 8.76 * k, cx - 9.0 * k, cy - 8.01 * k);
+    doc.bezierCurveTo(cx - 9.0 * k, cy + 1.28 * k, cx - 1.27 * k, cy + 9.0 * k, cx + 8.01 * k, cy + 9.0 * k);
+    doc.bezierCurveTo(cx + 8.72 * k, cy + 9.0 * k, cx + 9.0 * k, cy + 8.37 * k, cx + 9.0 * k, cy + 7.82 * k);
+    doc.lineTo(cx + 9.0 * k, cy + 4.37 * k);
+    doc.bezierCurveTo(cx + 9.0 * k, cy + 3.83 * k, cx + 8.55 * k, cy + 3.38 * k, cx + 8.01 * k, cy + 3.38 * k);
+    doc.closePath().fill();
+  };
   const drawContactIcon = (kind: ContactIcon, centerX: number, centerY: number) => {
-    doc.circle(centerX, centerY, 15).fill(GOLD);
-    doc.save().lineWidth(1.35).strokeColor(NAVY_DARK).fillColor(NAVY_DARK);
+    doc.circle(centerX, centerY, THANK_YOU_DISC_RADIUS).fill(GOLD);
+    doc
+      .save()
+      .lineWidth(1.35)
+      .lineJoin('round')
+      .lineCap('round')
+      .strokeColor(NAVY_DARK)
+      .fillColor(NAVY_DARK);
     if (kind === 'phone') {
-      doc
-        .path(
-          `M ${centerX - 6} ${centerY - 7} C ${centerX - 8} ${centerY - 2}, ${centerX - 2} ${centerY + 6}, ${centerX + 5} ${centerY + 7} L ${centerX + 8} ${centerY + 3} L ${centerX + 3} ${centerY} L ${centerX} ${centerY + 2} C ${centerX - 2} ${centerY + 1}, ${centerX - 4} ${centerY - 2}, ${centerX - 3} ${centerY - 4} L ${centerX - 6} ${centerY - 7}`,
-        )
-        .fill();
+      drawGoldHandset(centerX, centerY, THANK_YOU_DISC_RADIUS);
     } else if (kind === 'message') {
       // Recognisable WhatsApp-style chat bubble with a phone handset, drawn as
-      // vector paths so it remains crisp at every PDF zoom level.
+      // vector paths so it remains crisp at every PDF zoom level. Round joins
+      // keep the acute tail tip from spiking toward the disc edge.
       doc.circle(centerX, centerY - 0.5, 7).stroke();
       doc
         .moveTo(centerX - 4.8, centerY + 4.2)
         .lineTo(centerX - 6.2, centerY + 7.4)
         .lineTo(centerX - 2.5, centerY + 5.8)
         .stroke();
-      doc
-        .path(
-          `M ${centerX - 3.2} ${centerY - 3.5} C ${centerX - 4} ${centerY - 1}, ${centerX - 0.7} ${centerY + 3.2}, ${centerX + 3.2} ${centerY + 3.4} L ${centerX + 4.4} ${centerY + 1.4} L ${centerX + 1.8} ${centerY + 0.2} L ${centerX + 0.5} ${centerY + 1.2} C ${centerX - 0.8} ${centerY + 0.5}, ${centerX - 1.8} ${centerY - 0.8}, ${centerX - 1.2} ${centerY - 1.7} L ${centerX - 3.2} ${centerY - 3.5}`,
-        )
-        .fill();
+      drawGoldHandset(centerX, centerY - 0.5, 5.6);
     } else if (kind === 'email') {
       doc.rect(centerX - 7, centerY - 5, 14, 10).stroke();
       doc

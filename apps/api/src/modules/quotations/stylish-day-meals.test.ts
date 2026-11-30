@@ -42,7 +42,7 @@ describe('stylishDayMealsText (Stylish PDF day-wise itinerary)', () => {
           lunch: { mode: 'WITH_TRANSFER', transferDetails: 'van pickup' },
         },
       }),
-    ).toBe('Breakfast (No Transfer) • Lunch (With Transfer: van pickup)');
+    ).toBe('Breakfast (No Transfer), Lunch (With Transfer: van pickup)');
   });
 
   it('shows breakfast + dinner with independent modes', () => {
@@ -55,7 +55,7 @@ describe('stylishDayMealsText (Stylish PDF day-wise itinerary)', () => {
           dinner: { mode: 'NO_TRANSFER', transferDetails: null },
         },
       }),
-    ).toBe('Breakfast (Hotel) • Dinner (No Transfer)');
+    ).toBe('Breakfast (Hotel), Dinner (No Transfer)');
   });
 
   it('shows lunch + dinner with independent modes', () => {
@@ -68,7 +68,7 @@ describe('stylishDayMealsText (Stylish PDF day-wise itinerary)', () => {
           dinner: { mode: 'WITH_TRANSFER', transferDetails: null },
         },
       }),
-    ).toBe('Lunch (No Transfer) • Dinner (With Transfer)');
+    ).toBe('Lunch (No Transfer), Dinner (With Transfer)');
   });
 
   it('shows all three meals with the attached example data', () => {
@@ -83,7 +83,7 @@ describe('stylishDayMealsText (Stylish PDF day-wise itinerary)', () => {
         },
       }),
     ).toBe(
-      'Breakfast (No Transfer) • Lunch (With Transfer: testingsdksd) • Dinner (Hotel)',
+      'Breakfast (No Transfer), Lunch (With Transfer: testingsdksd), Dinner (Hotel)',
     );
   });
 
@@ -120,6 +120,29 @@ describe('stylishDayMealsText (Stylish PDF day-wise itinerary)', () => {
     // Breakfast keeps its own No Transfer even though legacy/other meals differ.
     expect(text).toContain('Breakfast (No Transfer)');
     expect(text).not.toContain('Breakfast (Hotel)');
+  });
+
+  it('uses commas between meals with no yellow-dot or bullet separators', () => {
+    const multi = stylishDayMealsText({
+      meals: { breakfast: true, lunch: true, dinner: true },
+      mealMode: null,
+      mealPreferences: {
+        breakfast: { mode: 'NO_TRANSFER', transferDetails: null },
+        lunch: { mode: 'WITH_TRANSFER', transferDetails: 'testingsdksd' },
+        dinner: { mode: 'INCLUDE_AT_HOTEL', transferDetails: null },
+      },
+    })!;
+    expect(multi).not.toContain('•');
+    expect(multi).not.toMatch(/^\s*,/);
+    expect(multi).not.toMatch(/,\s*$/);
+    expect(multi.split(', ')).toHaveLength(3);
+    const single = stylishDayMealsText({
+      meals: { breakfast: true },
+      mealMode: null,
+      mealPreferences: { breakfast: { mode: 'NO_TRANSFER', transferDetails: null } },
+    })!;
+    expect(single).not.toContain(',');
+    expect(single).not.toContain('•');
   });
 
   it('prefers legacy mealsText verbatim when present', () => {
