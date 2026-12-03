@@ -16,8 +16,10 @@ describe('SidebarAppSwitcher', () => {
     expect(screen.getByText('LeadFix')).toBeInTheDocument();
   });
 
-  it('shows only the LeadFix logo and label, with no secondary line', () => {
+  it('shows the official LeadFix logo and label, with no secondary line', () => {
     render(<SidebarAppSwitcher collapsed={false} />);
+    const logo = document.querySelector('img[src="/leadfix-logo.png"]');
+    expect(logo).not.toBeNull();
     expect(screen.queryByText('WhatsApp CRM')).not.toBeInTheDocument();
     expect(screen.queryByText(/switch to interscale chat/i)).not.toBeInTheDocument();
   });

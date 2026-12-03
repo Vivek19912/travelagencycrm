@@ -1,4 +1,4 @@
-import { ExternalLink, MessageSquareText } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { LEADFIX_URL } from '../navigation';
 
@@ -6,7 +6,7 @@ import { LEADFIX_URL } from '../navigation';
  * Cross-app launcher to the sister product, LeadFix.
  *
  * A clean white tile with a subtle border and rounded corners, matching the
- * product-switcher pattern: blue chat-style icon on the left,
+ * product-switcher pattern: the official LeadFix logo on the left,
  * product name plus an external-link mark. Because LeadFix is a separate
  * application on its own domain, this is a plain external anchor that opens
  * in a new tab (never a router link), with `rel="noopener noreferrer"` so the
@@ -29,9 +29,12 @@ export function SidebarAppSwitcher({ collapsed }: { collapsed: boolean }) {
           collapsed && 'lg:justify-center',
         )}
       >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50">
-          <MessageSquareText className="h-4 w-4 text-blue-600" aria-hidden="true" />
-        </span>
+        <img
+          src="/leadfix-logo.png"
+          alt=""
+          aria-hidden="true"
+          className="h-6 w-6 shrink-0 rounded-md object-contain"
+        />
         <span className={cn('flex min-w-0 flex-1 items-center gap-1', collapsed && 'lg:hidden')}>
           <span className="truncate">LeadFix</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-blue-500" aria-hidden="true" />

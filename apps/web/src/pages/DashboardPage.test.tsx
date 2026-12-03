@@ -241,7 +241,8 @@ describe('Phase 16 dashboard page', () => {
     expect(screen.getByText('Agency Revenue')).toBeInTheDocument();
     // Agency revenue comes from the quotations metrics, formatted as INR.
     expect(screen.getByText('₹2,50,000.00')).toBeInTheDocument();
-    expect(screen.getAllByText('Net Profit').length).toBeGreaterThan(0);
+    // The Net Profit KPI card is removed globally; the profit table stays.
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
     expect(screen.getByText('Top Performers — Profit Earned')).toBeInTheDocument();
     // Removed KPI cards never render.
     expect(screen.queryByText('Refunds')).not.toBeInTheDocument();
@@ -455,38 +456,44 @@ describe('Phase 16 dashboard page', () => {
     expect(screen.queryByText(/regardless of the selected period/i)).not.toBeInTheDocument();
   });
 
-  it('keeps the Net Profit card visible and shows ₹0.00 when its value is zero', async () => {
+  it('never renders the Net Profit KPI card, even when its value is zero', async () => {
     stub(analytics({ financials: { ...analytics().financials, netProfit: '0.00' } }), operations());
     renderDashboard();
     await screen.findByText('Total Leads');
-    expect(screen.getByText('Net Profit')).toBeInTheDocument();
-    expect(screen.getByText('₹0.00')).toBeInTheDocument();
+    // Removed globally for every tenant: no card for zero, positive,
+    // negative, or missing values. The backend value is simply not rendered.
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
     // Neighbouring cards still render.
     expect(screen.getByText('Total Leads')).toBeInTheDocument();
     expect(screen.getByText('Agency Revenue')).toBeInTheDocument();
     expect(screen.getByText('Quotations')).toBeInTheDocument();
+    expect(screen.getByText('Hot Leads')).toBeInTheDocument();
   });
 
-  it('shows the Net Profit card formatted for a positive value', async () => {
+  it('never renders the Net Profit KPI card for a positive value', async () => {
     stub(analytics(), operations());
     renderDashboard();
     await screen.findByText('Total Leads');
-    expect(screen.getByText('Net Profit')).toBeInTheDocument();
-    expect(screen.getByText('₹80,000.00')).toBeInTheDocument();
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
+    // Agency Revenue (the remaining financial KPI) is unaffected.
+    expect(screen.getByText('Agency Revenue')).toBeInTheDocument();
+    expect(screen.getByText('₹2,50,000.00')).toBeInTheDocument();
+    // The profit breakdown table still renders.
+    expect(screen.getByText('Top Performers — Profit Earned')).toBeInTheDocument();
   });
 
-  it('shows the Net Profit card formatted for a negative value', async () => {
+  it('never renders the Net Profit KPI card for a negative value', async () => {
     stub(
       analytics({ financials: { ...analytics().financials, netProfit: '-15000.00' } }),
       operations(),
     );
     renderDashboard();
     await screen.findByText('Total Leads');
-    expect(screen.getByText('Net Profit')).toBeInTheDocument();
-    expect(screen.getByText('-₹15,000.00')).toBeInTheDocument();
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/-₹15,000\.00/);
   });
 
-  it('hides the Net Profit card for missing values without NaN', async () => {
+  it('keeps the Net Profit KPI card absent for missing values without NaN', async () => {
     const bare = analytics();
     delete (bare.financials as Record<string, unknown>).netProfit;
     stub(bare, operations());
@@ -496,10 +503,28 @@ describe('Phase 16 dashboard page', () => {
     expect(document.body.textContent).not.toMatch(/NaN/);
   });
 
+  it('renders the six remaining KPI cards with no empty Net Profit slot', async () => {
+    stub(analytics(), operations());
+    renderDashboard();
+    await screen.findByText('Total Leads');
+    for (const label of [
+      'Total Leads',
+      'Quotations',
+      'Converted Leads',
+      'Conversion Rate',
+      'Agency Revenue',
+      'Hot Leads',
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
+  });
+
   it('orders KPI cards, chart, travel, sources, then performers', async () => {
     stub(analytics(), operations());
     renderDashboard();
     await screen.findByText('Total Leads');
+    expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
     const text = document.body.textContent ?? '';
     const order = [
       'Total Leads',
@@ -507,7 +532,6 @@ describe('Phase 16 dashboard page', () => {
       'Converted Leads',
       'Conversion Rate',
       'Agency Revenue',
-      'Net Profit',
       'Hot Leads',
       'Booking Confirmed Amount (Destination Wise)',
       'Upcoming Travel',
