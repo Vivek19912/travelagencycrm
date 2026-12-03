@@ -289,11 +289,29 @@ const decodeHtmlText = (value: string): string => {
   return cur;
 };
 
-/** Convert sanitised editor HTML to PDF lines while retaining inline bold runs. */
+/** Convert sanitised editor HTML to PDF lines while retaining inline bold runs.
+ *
+ * Stored sightseeing descriptions are untrusted HTML. The public weblink
+ * decodes entities BEFORE tag detection, so escaped markup (`&lt;p&gt;`)
+ * renders correctly there. The PDF converters previously tokenised the raw
+ * string first, so escaped markup produced literal `<p>` text in both PDFs.
+ * Normalise (iteratively decode) before tokenising, strip comments and
+ * unsafe elements (scripts/styles/iframes + content), and convert supported
+ * formatting to PDFKit bold/bullet runs. Unsupported tags are stripped with
+ * their text preserved; links keep readable text. No network fetches.
+ */
 export const htmlToRichTextLines = (html: string | null | undefined): PdfRichTextLine[] => {
   if (!html) return [];
+  // Decode entities first so `&lt;p&gt;` / `&amp;lt;p&amp;gt;` become real tags.
+  let source = decodeHtmlText(html);
+  // Strip comments and unsafe elements including their content.
+  source = source.replace(/<!--[\s\S]*?-->/g, ' ');
+  source = source.replace(/<script[\s\S]*?<\/script\s*>/gi, ' ');
+  source = source.replace(/<style[\s\S]*?<\/style\s*>/gi, ' ');
+  source = source.replace(/<(iframe|object|embed|link|meta|title)[\s\S]*?(?:<\/\1\s*>|\/>|>)/gi, ' ');
   const lines: PdfRichTextLine[] = [[]];
   let boldDepth = 0;
+  const listStack: Array<{ type: 'ul' | 'ol'; counter: number }> = [];
   const current = () => lines[lines.length - 1]!;
   const hasText = (line: PdfRichTextLine) => line.some((run) => run.text.trim().length > 0);
   const newLine = () => {
@@ -306,7 +324,7 @@ export const htmlToRichTextLines = (html: string | null | undefined): PdfRichTex
     else current().push({ text, bold });
   };
 
-  for (const token of html.match(/<[^>]*>|[^<]+/g) ?? []) {
+  for (const token of source.match(/<[^>]*>|[^<]+/g) ?? []) {
     if (!token.startsWith('<')) {
       append(decodeHtmlText(token).replace(/\s+/g, ' '));
       continue;
@@ -315,10 +333,19 @@ export const htmlToRichTextLines = (html: string | null | undefined): PdfRichTex
     const tag = token.match(/^<\s*\/?\s*([\w-]+)/)?.[1]?.toLowerCase();
     if (!tag) continue;
     if (tag === 'strong' || tag === 'b') boldDepth = Math.max(0, boldDepth + (closing ? -1 : 1));
-    else if (tag === 'br') newLine();
-    else if (tag === 'li' && !closing) {
+    else if (tag === 'br' || tag === 'hr') newLine();
+    else if (tag === 'ul' || tag === 'ol') {
+      if (closing) {
+        if (listStack.length && listStack[listStack.length - 1]?.type === tag) listStack.pop();
+      } else listStack.push({ type: tag, counter: 0 });
       newLine();
-      append('• ', false);
+    } else if (tag === 'li' && !closing) {
+      newLine();
+      const top = listStack[listStack.length - 1];
+      if (top?.type === 'ol') {
+        top.counter += 1;
+        append(`${top.counter}. `, false);
+      } else append('• ', false);
     } else if (['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'li'].includes(tag)) {
       const bulletOnly =
         current()
@@ -327,6 +354,10 @@ export const htmlToRichTextLines = (html: string | null | undefined): PdfRichTex
           .trim() === '•';
       if (closing || (hasText(current()) && !bulletOnly)) newLine();
     }
+    // All other tags (`span`, `em`, `i`, `u`, `a`, `font`, `img`, etc.) are
+    // stripped with inner text preserved. Attributes (including event
+    // handlers and javascript: URLs) are ignored, so no script executes and
+    // no external resource is fetched. Link text stays readable.
   }
 
   return lines.filter(hasText).map((line) => {
