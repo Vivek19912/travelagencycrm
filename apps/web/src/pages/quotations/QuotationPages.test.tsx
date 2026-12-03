@@ -26,10 +26,33 @@ import { QuotationBuilderPage } from './QuotationBuilderPage';
 import { QuotationDetailsPage } from './QuotationDetailsPage';
 import { uploadQuotationAttachment } from '@/features/quotations/quotations.api';
 
-const auth = vi.hoisted(() => ({ permissions: new Set<string>() }));
-vi.mock('@/features/auth/AuthProvider', () => ({
-  useAuth: () => ({ hasPermission: (key: string) => auth.permissions.has(key) }),
+const TRAVEL_ENFIELD_COMPANY_ID = '35fa8e36-04f7-4ce7-87c0-7ac23c7f4e64';
+const CANARA_COMPANY_ID = 'canara-tales-company-id';
+const OTHER_COMPANY_ID = 'other-existing-company-id';
+const FUTURE_COMPANY_ID = '00000000-0000-4000-8000-000000000001';
+
+const auth = vi.hoisted(() => ({
+  permissions: new Set<string>(),
+  isLoading: false as boolean,
+  user: {
+    id: 'user-1',
+    company: { id: '35fa8e36-04f7-4ce7-87c0-7ac23c7f4e64' },
+  } as { id: string; company?: { id: string } } | null,
 }));
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({
+    hasPermission: (key: string) => auth.permissions.has(key),
+    isLoading: auth.isLoading,
+    user: auth.user,
+  }),
+}));
+
+// Every builder test starts as the exempt TravelEnfield tenant so existing
+// costing expectations hold; hidden-tenant cases override per test.
+beforeEach(() => {
+  auth.isLoading = false;
+  auth.user = { id: 'user-1', company: { id: TRAVEL_ENFIELD_COMPANY_ID } };
+});
 const response = (data: unknown) =>
   ({ ok: true, status: 200, json: async () => ({ success: true, data }) }) as Response;
 const person = { id: 'user-1', fullName: 'Aditi Rao', username: 'owner' };
@@ -21299,5 +21322,110 @@ describe('Quotation Builder — traveller names removed from UI', () => {
     expect(screen.queryByText('Traveller Names (optional)')).not.toBeInTheDocument();
     expect(screen.queryByText('No travellers on this quotation.')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Save quotation/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Quotation financial visibility by tenant', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    auth.permissions = new Set(['quotations.view', 'quotations.update', 'quotations.view_costing']);
+  });
+
+  const pricingQuotation = (versionOverrides: Record<string, unknown> = {}) =>
+    masterFetch({
+      ...builderQuotation({
+        perAdultPrice: '10000',
+        netAmount: '10000',
+        marginAmount: '20000',
+        finalAmount: '30000',
+        ...versionOverrides,
+      }),
+      adults: 2,
+      childrenWithBed: 1,
+      childrenWithoutBed: 1,
+      infants: 1,
+    });
+
+  it('keeps Net Amount and Margin visible for the TravelEnfield Holidays tenant', async () => {
+    auth.user = { id: 'user-1', company: { id: TRAVEL_ENFIELD_COMPANY_ID } };
+    vi.stubGlobal('fetch', pricingQuotation());
+    renderBuilderPage();
+    await openTab('Pricing');
+    expect(screen.getByLabelText('Net Amount')).toBeInTheDocument();
+    expect(screen.getByLabelText('Margin')).toBeInTheDocument();
+    // Other pricing fields stay visible.
+    expect(screen.getByLabelText('Per Adult Price')).toBeInTheDocument();
+    expect(screen.getByLabelText('Total Package Price')).toBeInTheDocument();
+    expect(screen.getByText('Package Pricing Breakdown')).toBeInTheDocument();
+  });
+
+  it('hides Net Amount and Margin for CANARA TALES while keeping other pricing fields', async () => {
+    auth.user = { id: 'user-1', company: { id: CANARA_COMPANY_ID } };
+    vi.stubGlobal('fetch', pricingQuotation());
+    renderBuilderPage();
+    await openTab('Pricing');
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Margin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Net Amount')).not.toBeInTheDocument();
+    // Preserved fields.
+    expect(screen.getByLabelText('Currency')).toBeInTheDocument();
+    expect(screen.getByLabelText('Per Adult Price')).toBeInTheDocument();
+    expect(screen.getByLabelText('Adults')).toBeInTheDocument();
+    expect(screen.getByLabelText('Total Package Price')).toBeInTheDocument();
+    expect(screen.getByText('Package Pricing Breakdown')).toBeInTheDocument();
+    expect(screen.getByText('Additional Price Items')).toBeInTheDocument();
+  });
+
+  it('hides Net Amount and Margin for other existing tenants', async () => {
+    auth.user = { id: 'user-1', company: { id: OTHER_COMPANY_ID } };
+    vi.stubGlobal('fetch', pricingQuotation());
+    renderBuilderPage();
+    await openTab('Pricing');
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Margin')).not.toBeInTheDocument();
+  });
+
+  it('hides Net Amount and Margin by default for future tenants', async () => {
+    auth.user = { id: 'user-1', company: { id: FUTURE_COMPANY_ID } };
+    vi.stubGlobal('fetch', pricingQuotation());
+    renderBuilderPage();
+    await openTab('Pricing');
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Margin')).not.toBeInTheDocument();
+  });
+
+  it('hides financials while auth is loading or the tenant is unknown', async () => {
+    auth.isLoading = true;
+    auth.user = null;
+    vi.stubGlobal('fetch', pricingQuotation());
+    const view = renderBuilderPage();
+    await screen.findByRole('heading', { name: 'Quotation builder' });
+    await openTab('Pricing');
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Margin')).not.toBeInTheDocument();
+    view.unmount();
+    cleanup();
+    auth.isLoading = false;
+    auth.user = null;
+    vi.stubGlobal('fetch', pricingQuotation());
+    renderBuilderPage();
+    await screen.findByRole('heading', { name: 'Quotation builder' });
+    await openTab('Pricing');
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Margin')).not.toBeInTheDocument();
+  });
+
+  it('preserves stored Net Amount when a hidden tenant saves other pricing fields', async () => {
+    auth.user = { id: 'user-1', company: { id: CANARA_COMPANY_ID } };
+    const fetchMock = pricingQuotation({ netAmount: '10000', finalAmount: '30000' });
+    vi.stubGlobal('fetch', fetchMock);
+    renderBuilderPage();
+    await openTab('Pricing');
+    // Hidden UI, stored value untouched.
+    expect(screen.queryByLabelText('Net Amount')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Per Adult Price'), '100');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Save quotation' })[1]!);
+    const body = await getSavedQuotationBody(fetchMock);
+    expect(Number(body.netAmount)).toBe(10000);
   });
 });

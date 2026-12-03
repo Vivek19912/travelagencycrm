@@ -67,6 +67,9 @@ import {
 import { cn } from '@/utils/cn';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
+  shouldShowFinancialFields,
+} from '@/utils/financialVisibility';
+import {
   quotationDocumentInlineUrl,
   uploadQuotationAttachment,
   useQuotation,
@@ -2804,6 +2807,11 @@ export function QuotationBuilderPage() {
   const navigate = useNavigate();
   const { hasPermission, user } = useAuth();
   const canCost = hasPermission(PERMISSIONS.QUOTATIONS_VIEW_COSTING);
+  // Internal Net Amount / Margin are visible only for the exempt
+  // TravelEnfield tenant. All other tenants (including future ones and the
+  // loading/unknown state) keep them hidden. The underlying netAmount value
+  // stays in the form so hidden edits never clear stored financials.
+  const showFinancialFields = shouldShowFinancialFields(user?.company?.id);
   const canManageAirlineMedia = hasPermission(PERMISSIONS.MASTER_AIRLINES_MANAGE_MEDIA);
   const quotation = useQuotation(quotationId);
   const save = useUpdateQuotationVersion(quotationId, versionId);
@@ -3075,6 +3083,9 @@ export function QuotationBuilderPage() {
       return zodResolver(quotationVersionInputSchema)(prepared, context, options);
     },
     defaultValues: defaults,
+    // Explicitly keep unmounted inputs registered so hiding Net Amount never
+    // clears the stored value when the Pricing tab re-renders or saves.
+    shouldUnregister: false,
   });
   const itinerary = useFieldArray({ control: form.control, name: 'itinerary' });
   const watchedPricingMode = useWatch({ control: form.control, name: 'pricingMode' });
@@ -8828,7 +8839,7 @@ export function QuotationBuilderPage() {
                   </div>
                 )}
 
-                {canCost && (
+                {canCost && showFinancialFields && (
                   <div className="grid gap-4 md:grid-cols-2">
                     <label className="text-sm font-semibold text-slate-800">
                       Net Amount

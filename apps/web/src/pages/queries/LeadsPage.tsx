@@ -42,6 +42,7 @@ import type { LeadDateFilterType } from '@interscale/shared';
 import { LeadServicesCell } from '@/features/queries/LeadServicesCell';
 import { formatTravelMonthYear } from '@/features/quotations/travel-dates';
 import { cn } from '@/utils/cn';
+import { useShouldShowFinancialFields } from '@/utils/financialVisibility';
 import { LeadImportModal } from './LeadImportModal';
 import './leads.css';
 
@@ -651,6 +652,9 @@ function leadChipVariant(value: string): string {
 
 export function LeadsPage() {
   const { hasPermission } = useAuth();
+  // Internal margin is visible only for the exempt TravelEnfield tenant.
+  // Defaults to hidden while auth loads or for any non-exempt company.
+  const showFinancialFields = useShouldShowFinancialFields();
   const [params, setParams] = useSearchParams();
   const leads = useLeads(params);
   const analytics = useLeadAnalytics(params);
@@ -843,7 +847,7 @@ export function LeadsPage() {
     ['Notes'],
     ['Assigned to'],
     ['Amount'],
-    ['Margin'],
+    ...(showFinancialFields ? ([['Margin']] as Array<[string, string?]>) : []),
     ['Type', 'leadType'],
     ['Stage', 'leadStage'],
     ['Created', 'createdAt'],
@@ -1296,17 +1300,19 @@ export function LeadsPage() {
                         {quotationAmountFor(lead) ||
                           (lead.expectedAmount ? `${lead.currency} ${lead.expectedAmount}` : '—')}
                       </td>
-                      <td
-                        className={cn(
-                          'leads-amount',
-                          !quotationMarginFor(lead) &&
-                            !lead.expectedMargin &&
-                            'leads-amount--empty',
-                        )}
-                      >
-                        {quotationMarginFor(lead) ||
-                          (lead.expectedMargin ? `${lead.currency} ${lead.expectedMargin}` : '—')}
-                      </td>
+                      {showFinancialFields && (
+                        <td
+                          className={cn(
+                            'leads-amount',
+                            !quotationMarginFor(lead) &&
+                              !lead.expectedMargin &&
+                              'leads-amount--empty',
+                          )}
+                        >
+                          {quotationMarginFor(lead) ||
+                            (lead.expectedMargin ? `${lead.currency} ${lead.expectedMargin}` : '—')}
+                        </td>
+                      )}
                       <td>
                         <InlineLeadField
                           lead={lead}

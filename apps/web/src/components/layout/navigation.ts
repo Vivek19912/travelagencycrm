@@ -71,11 +71,11 @@ export const SHOW_CUSTOMERS_NAVIGATION = false;
 export const SHOW_VENDORS_NAVIGATION = false;
 
 /**
- * Sister product: WhatsApp Max. Surfaced as a cross-app launcher
+ * Sister product: LeadFix. Surfaced as a cross-app launcher
  * pinned to the bottom of the sidebar (the Zomato → Blinkit pattern) and opened
  * in a new tab, since it is a separate application on its own domain.
  */
-export const WHATSAPP_CRM_URL = 'https://interscalechat.co.in/inbox';
+export const LEADFIX_URL = 'https://leadfix.in/login';
 
 /**
  * Sidebar navigation sections. Items are grouped into these headings so the

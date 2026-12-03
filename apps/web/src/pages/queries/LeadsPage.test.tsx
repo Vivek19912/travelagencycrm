@@ -10,8 +10,17 @@ import { LeadFormPage } from './LeadFormPage';
 import { LeadDetailsPage } from './LeadDetailsPage';
 import indianCityData from '@/data/indian-cities.json';
 
+const TRAVEL_ENFIELD_COMPANY_ID = '35fa8e36-04f7-4ce7-87c0-7ac23c7f4e64';
+const CANARA_COMPANY_ID = 'canara-tales-company-id';
+const OTHER_COMPANY_ID = 'other-existing-company-id';
+const FUTURE_COMPANY_ID = '00000000-0000-4000-8000-000000000001';
+
 const authState = vi.hoisted(() => ({
-  user: { id: 'me' } as { id: string } | null,
+  user: {
+    id: 'me',
+    company: { id: '35fa8e36-04f7-4ce7-87c0-7ac23c7f4e64' },
+  } as { id: string; company?: { id: string } } | null,
+  isLoading: false,
   permissions: new Set([
     'queries.view',
     'queries.create',
@@ -23,9 +32,18 @@ const authState = vi.hoisted(() => ({
 vi.mock('@/features/auth/AuthProvider', () => ({
   useAuth: () => ({
     user: authState.user,
+    isLoading: authState.isLoading,
     hasPermission: (permission: string) => authState.permissions.has(permission),
   }),
 }));
+
+// Global tenant reset: every test starts as the exempt TravelEnfield tenant
+// unless it explicitly switches to a hidden tenant. This keeps existing
+// visible expectations intact while hidden cases override per test.
+beforeEach(() => {
+  authState.isLoading = false;
+  authState.user = { id: 'me', company: { id: TRAVEL_ENFIELD_COMPANY_ID } };
+});
 const response = (data: unknown) =>
   ({ ok: true, status: 200, json: async () => ({ success: true, data }) }) as Response;
 const lookups = {
@@ -136,6 +154,13 @@ describe('Phase 6 lead pages', () => {
       'queries.delete',
       'queries.assign',
     ]);
+    // Default to the exempt TravelEnfield tenant so existing visible
+    // expectations hold; hidden-tenant cases override per test.
+    authState.isLoading = false;
+    authState.user = {
+      id: 'me',
+      company: { id: TRAVEL_ENFIELD_COMPANY_ID },
+    };
   });
   it('renders the empty lead state without the analytics bar', async () => {
     vi.stubGlobal(
@@ -4152,6 +4177,83 @@ describe('Dense operational Leads table structure', () => {
     expect(view).toHaveAttribute('href', `/queries/${enrichedLead.id}/notes`);
     // No follow-up wiring from the Notes column.
     expect(screen.queryByRole('link', { name: /Open logging/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Leads Margin tenant visibility', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    authState.permissions = new Set([
+      'queries.view',
+      'queries.create',
+      'queries.update',
+      'queries.delete',
+      'queries.assign',
+      'queries.export',
+    ]);
+  });
+
+  it('keeps the Margin column visible for the TravelEnfield Holidays tenant', async () => {
+    authState.user = { id: 'me', company: { id: TRAVEL_ENFIELD_COMPANY_ID } };
+    stubLeadList([enrichedLead]);
+    renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    const thead = document.querySelector('.leads-thead');
+    expect(thead!.textContent).toContain('Margin');
+    expect(thead!.textContent).toContain('Amount');
+    // Header and row cells stay aligned.
+    const headerCells = document.querySelectorAll('.leads-thead th');
+    const rowCells = document.querySelector('.leads-tbody tr')!.querySelectorAll('td');
+    expect(headerCells.length).toBe(rowCells.length);
+  });
+
+  it('hides the Margin column for CANARA TALES while keeping Amount', async () => {
+    authState.user = { id: 'me', company: { id: CANARA_COMPANY_ID } };
+    stubLeadList([enrichedLead]);
+    renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    const thead = document.querySelector('.leads-thead');
+    expect(thead!.textContent).toContain('Amount');
+    expect(thead!.textContent).not.toContain('Margin');
+    // No margin values leak into row cells.
+    const row = document.querySelector('.leads-tbody tr') as HTMLElement;
+    expect(row.querySelectorAll('.leads-amount').length).toBe(1);
+    expect(row.textContent).not.toContain('₹15,000');
+    // Layout stays aligned without the hidden column.
+    expect(thead!.querySelectorAll('th').length).toBe(row.querySelectorAll('td').length);
+  });
+
+  it('hides the Margin column for other existing tenants', async () => {
+    authState.user = { id: 'me', company: { id: OTHER_COMPANY_ID } };
+    stubLeadList([enrichedLead]);
+    renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    expect(document.querySelector('.leads-thead')!.textContent).not.toContain('Margin');
+    expect(document.querySelector('.leads-thead')!.textContent).toContain('Amount');
+  });
+
+  it('hides the Margin column by default for future tenants', async () => {
+    authState.user = { id: 'me', company: { id: FUTURE_COMPANY_ID } };
+    stubLeadList([enrichedLead]);
+    renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    expect(document.querySelector('.leads-thead')!.textContent).not.toContain('Margin');
+  });
+
+  it('hides the Margin column while auth is loading or the tenant is unknown', async () => {
+    authState.isLoading = true;
+    authState.user = null;
+    stubLeadList([enrichedLead]);
+    const view = renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    expect(document.querySelector('.leads-thead')!.textContent).not.toContain('Margin');
+    view.unmount();
+    authState.isLoading = false;
+    authState.user = { id: 'me' } as { id: string; company?: { id: string } };
+    stubLeadList([enrichedLead]);
+    renderWithProviders(<LeadsPage />);
+    await screen.findAllByText('Aarav Mehta');
+    expect(document.querySelector('.leads-thead')!.textContent).not.toContain('Margin');
   });
 });
 

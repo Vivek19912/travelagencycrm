@@ -392,18 +392,18 @@ describe('Mobile drawer', () => {
   });
 });
 
-describe('WhatsApp Max cross-app launcher', () => {
+describe('LeadFix cross-app launcher', () => {
   it('renders the sister-app launcher pinned in the sidebar', () => {
     renderSidebar();
-    const link = screen.getByRole('link', { name: /whatsapp max/i });
-    expect(link).toHaveAttribute('href', 'https://interscalechat.co.in/inbox');
+    const link = screen.getByRole('link', { name: /leadfix/i });
+    expect(link).toHaveAttribute('href', 'https://leadfix.in/login');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
   });
 
   it('stays reachable on the collapsed rail and in the mobile drawer', () => {
     renderSidebar({ collapsed: true, mobileOpen: true });
-    expect(screen.getByRole('link', { name: /whatsapp max/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /leadfix/i })).toBeInTheDocument();
   });
 });
 
