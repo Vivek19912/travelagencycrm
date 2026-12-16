@@ -406,25 +406,39 @@ export const wacrmService = {
 
   /**
    * Tenant-scoped lead-existence check for WACRM stale-link
-   * recovery. Resolves the scope company exactly like the lookups
-   * feed (owner-email locator, else the credential's company) and
-   * answers only whether the lead id exists THERE — a lead owned
-   * by another company reads the same as a deleted one, so no
-   * cross-tenant record is ever exposed. Always resolves (never
-   * throws for a missing row); malformed ids fail closed upstream
-   * via route validation. Read-only: never creates, updates, or
-   * deletes anything.
+   * recovery, plus the lead's CURRENT Travel CRM assignee name for
+   * display in WACRM. Resolves the scope company exactly like the
+   * lookups feed (owner-email locator, else the credential's company)
+   * and answers only within that company — a lead owned by another
+   * company reads the same as a deleted one, so no cross-tenant
+   * record (including its assignee) is ever exposed. Always resolves
+   * (never throws for a missing row); malformed ids fail closed
+   * upstream via route validation. Read-only: never creates, updates,
+   * or deletes anything.
+   *
+   * `assignedToName` is the `Query.assignedTo` user's current full
+   * name — read live from the same tenant-scoped row, so a
+   * reassignment in Travel CRM is reflected on the next probe. It is
+   * `null` ONLY when the lead exists there with no assignee
+   * (`assignedToId` null / relation cleared by SetNull on user
+   * delete); it is never the lead creator (`createdBy`) and never the
+   * WACRM-side assignee. When the lead does not exist in scope it is
+   * likewise `null` — callers must key "unassigned" off
+   * `exists: true` + `assignedToName: null`, never off the name alone.
    */
   async leadExists(
     auth: AuthContext,
     leadId: string,
     ownerEmail: string | null = null,
-  ): Promise<{ exists: boolean; leadId: string }> {
+  ): Promise<{ exists: boolean; leadId: string; assignedToName: string | null }> {
     const scopeCompanyId = await resolveItineraryScopeCompany(auth, ownerEmail);
     const row = await prisma.query.findFirst({
       where: { id: leadId, companyId: scopeCompanyId },
-      select: { id: true },
+      select: { id: true, assignedTo: { select: { fullName: true } } },
     });
-    return { exists: row !== null, leadId };
+    const rawName = row?.assignedTo?.fullName;
+    const assignedToName =
+      typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null;
+    return { exists: row !== null, leadId, assignedToName };
   },
 };

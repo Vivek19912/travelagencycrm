@@ -1926,14 +1926,51 @@ describe('WACRM lead-existence probe (stale-link recovery)', () => {
     return res.body.data.leadId as string;
   }
 
-  it('reports exists:true for a live lead in the scoped company', async () => {
+  it('reports exists:true and the current assignee for a live lead in the scoped company', async () => {
     const { token } = await setup();
     const leadId = await createLead(token);
     const res = await bearer(token).get(
       `/api/integrations/wacrm/leads/${leadId}?ownerEmail=${encodeURIComponent('sales@alpha.test')}`,
     );
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ success: true, data: { exists: true, leadId } });
+    // The payload assigns to sales@alpha.test, seeded as "Sales Person"
+    // — distinct from the lead creator (the registering owner).
+    expect(res.body).toMatchObject({
+      success: true,
+      data: { exists: true, leadId, assignedToName: 'Sales Person' },
+    });
+  });
+
+  it('reports assignedToName:null (not an error) when the live lead has no assignee', async () => {
+    const { token } = await setup();
+    const leadId = await createLead(token);
+    await db.query.update({ where: { id: leadId }, data: { assignedToId: null } });
+    const res = await bearer(token).get(
+      `/api/integrations/wacrm/leads/${leadId}?ownerEmail=${encodeURIComponent('sales@alpha.test')}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      success: true,
+      data: { exists: true, leadId, assignedToName: null },
+    });
+  });
+
+  it('reflects a Travel CRM reassignment on the next probe (live, not creation-time)', async () => {
+    const { admin, token } = await setup();
+    const leadId = await createLead(token);
+    const ownerUser = await db.user.findFirst({
+      where: { normalizedEmail: 'owner@alpha.test', deletedAt: null },
+    });
+    expect(ownerUser).toBeDefined();
+    await db.query.update({ where: { id: leadId }, data: { assignedToId: ownerUser!.id } });
+    const res = await bearer(token).get(
+      `/api/integrations/wacrm/leads/${leadId}?ownerEmail=${encodeURIComponent('sales@alpha.test')}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data.assignedToName).not.toBe('Sales Person');
+    expect(typeof res.body.data.assignedToName).toBe('string');
+    expect(res.body.data.assignedToName.trim()).not.toBe('');
+    void admin;
   });
 
   it('reports exists:false after the lead is deleted', async () => {
