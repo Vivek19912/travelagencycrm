@@ -69,3 +69,92 @@ export const upcomingTravelQuerySchema = z.object({
 });
 
 export type UpcomingTravelQuery = z.infer<typeof upcomingTravelQuerySchema>;
+
+/**
+ * Dashboard KPI overrides (account-restricted display values).
+ *
+ * These keys mirror, one-for-one, the KPI cards rendered at the top of the
+ * dashboard — no others. A `null` value means "no override: show the actual
+ * calculated value". Overrides are display-only: they never feed reports,
+ * exports or any business calculation.
+ */
+export const DASHBOARD_KPI_KEYS = [
+  'totalLeads',
+  'quotations',
+  'convertedLeads',
+  'conversionRate',
+  'agencyRevenue',
+  'hotLeads',
+] as const;
+export type DashboardKpiKey = (typeof DASHBOARD_KPI_KEYS)[number];
+
+export type DashboardKpiKind = 'count' | 'percent' | 'money';
+
+/** Card label + value kind for every overridable dashboard KPI card. */
+export const DASHBOARD_KPI_DEFINITIONS: Record<
+  DashboardKpiKey,
+  { label: string; kind: DashboardKpiKind }
+> = {
+  totalLeads: { label: 'Total Leads', kind: 'count' },
+  quotations: { label: 'Quotations', kind: 'count' },
+  convertedLeads: { label: 'Converted Leads', kind: 'count' },
+  conversionRate: { label: 'Conversion Rate', kind: 'percent' },
+  agencyRevenue: { label: 'Agency Revenue', kind: 'money' },
+  hotLeads: { label: 'Hot Leads', kind: 'count' },
+};
+
+const kpiCount = z
+  .number()
+  .int('Count must be a whole number.')
+  .min(0, 'Count cannot be negative.')
+  .max(2_147_483_647)
+  .nullable()
+  .optional();
+
+const kpiPercent = z
+  .number()
+  .min(0, 'Percentage cannot be negative.')
+  .max(100, 'Percentage cannot exceed 100.')
+  .nullable()
+  .optional();
+
+const kpiMoney = z
+  .number()
+  .finite('Amount must be a finite number.')
+  .min(0, 'Amount cannot be negative.')
+  .max(999_999_999_999.99)
+  .nullable()
+  .optional();
+
+/**
+ * Save payload for dashboard KPI overrides. Every KPI is optional/nullable;
+ * missing or null means that card keeps showing its actual calculated value.
+ * Zero is a valid override for every KPI.
+ */
+export const dashboardKpiOverrideInputSchema = z.object({
+  enabled: z.boolean(),
+  totalLeads: kpiCount,
+  quotations: kpiCount,
+  convertedLeads: kpiCount,
+  conversionRate: kpiPercent,
+  agencyRevenue: kpiMoney,
+  hotLeads: kpiCount,
+});
+
+export type DashboardKpiOverrideInput = z.infer<typeof dashboardKpiOverrideInputSchema>;
+
+/** Normalised override values as returned by the API (money as a 2dp string). */
+export interface DashboardKpiOverrideValues {
+  totalLeads: number | null;
+  quotations: number | null;
+  convertedLeads: number | null;
+  conversionRate: number | null;
+  agencyRevenue: string | null;
+  hotLeads: number | null;
+}
+
+export interface DashboardKpiOverridesResponse {
+  eligible: boolean;
+  enabled: boolean;
+  values: DashboardKpiOverrideValues;
+}

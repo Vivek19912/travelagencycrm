@@ -7,6 +7,8 @@ import { formatDateTime12Hour } from '@/utils/dateTime';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { SearchUsagePage } from '@/pages/administration/SearchUsagePage';
 import { EmailConfigurationForm } from './EmailConfigurationForm';
+import { DashboardKpiSettingsTab } from './DashboardKpiSettingsTab';
+import { useDashboardKpiOverrides } from '@/features/dashboard/dashboard.api';
 import {
   useAddSearchApiKey,
   useRemoveSearchApiKey,
@@ -60,7 +62,7 @@ const TABS = [
   ['api-usage', 'API Usage'],
   ['email', 'Email'],
 ] as const;
-type TabKey = (typeof TABS)[number][0];
+type TabKey = (typeof TABS)[number][0] | 'dashboard-kpi';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -224,7 +226,8 @@ function BrandingTab({ data, canUpdate }: { data: CompanySettings; canUpdate: bo
   return (
     <section className={card}>
       <h2 className="font-semibold">Branding</h2>
-      {SHOW_PRIMARY_COLOUR_SETTING && (        <>
+      {SHOW_PRIMARY_COLOUR_SETTING && (
+        <>
           <Field label="Primary colour">
             <div className="flex items-center gap-2">
               <input
@@ -1154,6 +1157,14 @@ export function SettingsPage() {
   const settings = useSettings();
   const { isOwner } = useAuth();
   const [tab, setTab] = useState<TabKey>('profile');
+  // The Dashboard KPI Settings tab exists only for the server-allowlisted
+  // account; the eligibility query 403s for everyone else.
+  const kpiOverrides = useDashboardKpiOverrides();
+  const showKpiSettings = Boolean(kpiOverrides.data?.eligible);
+  const tabs: ReadonlyArray<readonly [string, string]> = [
+    ...TABS,
+    ...(showKpiSettings ? ([['dashboard-kpi', 'Dashboard KPI Settings']] as const) : []),
+  ];
 
   if (settings.isLoading) return <div className="h-96 animate-pulse rounded-xl bg-card" />;
   if (settings.isError || !settings.data)
@@ -1175,17 +1186,19 @@ export function SettingsPage() {
         className="flex gap-1 overflow-x-auto rounded-xl border bg-card p-1"
         aria-label="Settings sections"
       >
-        {TABS.filter(([key]) => key !== 'api-usage' || isOwner).map(([key, label]) => (
-          <button
-            key={key}
-            className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${
-              tab === key ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
+        {tabs
+          .filter(([key]) => key !== 'api-usage' || isOwner)
+          .map(([key, label]) => (
+            <button
+              key={key}
+              className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${
+                tab === key ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+              onClick={() => setTab(key as TabKey)}
+            >
+              {label}
+            </button>
+          ))}
       </nav>
       {tab === 'profile' && <ProfileTab data={data} canUpdate={canUpdate} />}
       {tab === 'branding' && <BrandingTab data={data} canUpdate={canUpdate} />}
@@ -1203,6 +1216,7 @@ export function SettingsPage() {
       {tab === 'live-search' && <LiveSearchKeyTab />}
       {tab === 'api-usage' && isOwner && <SearchUsagePage />}
       {tab === 'email' && <EmailConfigurationForm />}
+      {tab === 'dashboard-kpi' && showKpiSettings && <DashboardKpiSettingsTab />}
     </div>
   );
 }

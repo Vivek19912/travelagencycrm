@@ -1,6 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { DashboardPeriod } from '@interscale/shared';
+import type {
+  DashboardKpiOverrideInput,
+  DashboardKpiOverridesResponse,
+  DashboardPeriod,
+} from '@interscale/shared';
 
 export interface DashboardCapabilities {
   canViewLeads: boolean;
@@ -61,6 +65,8 @@ export interface StaffFinancialRow {
 export interface DashboardAnalytics {
   period: { key: DashboardPeriod; from: string | null; to: string | null; timezone: string };
   capabilities: DashboardCapabilities;
+  /** True only for the restricted eligible account when custom KPI values are being displayed. */
+  kpiOverridesActive?: boolean;
   leads?: {
     totalLeads: number;
     convertedLeads: number;
@@ -158,6 +164,45 @@ export function useDashboardOperations(params: DashboardParams) {
 export interface UpcomingTravelResponse {
   confirmed: UpcomingTravelSection;
   others: UpcomingTravelSection;
+}
+
+const KPI_OVERRIDES_KEY = ['dashboard', 'kpi-overrides'] as const;
+
+/**
+ * Dashboard KPI override settings for the restricted eligible account.
+ * The endpoint rejects ineligible accounts (403); callers treat a missing
+ * `eligible` response as "feature not available" and hide the UI.
+ */
+export function useDashboardKpiOverrides() {
+  return useQuery({
+    queryKey: KPI_OVERRIDES_KEY,
+    queryFn: ({ signal }) =>
+      apiClient.get<DashboardKpiOverridesResponse>('/dashboard/kpi-overrides', signal),
+  });
+}
+
+export function useSaveDashboardKpiOverrides() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: DashboardKpiOverrideInput) =>
+      apiClient.put<DashboardKpiOverridesResponse>('/dashboard/kpi-overrides', input),
+    onSuccess: (data) => {
+      queryClient.setQueryData(KPI_OVERRIDES_KEY, data);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', 'analytics'] });
+    },
+  });
+}
+
+export function useResetDashboardKpiOverrides() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiClient.post<DashboardKpiOverridesResponse>('/dashboard/kpi-overrides/reset'),
+    onSuccess: (data) => {
+      queryClient.setQueryData(KPI_OVERRIDES_KEY, data);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', 'analytics'] });
+    },
+  });
 }
 
 export function useDashboardUpcomingTravel() {

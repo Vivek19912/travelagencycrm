@@ -16,6 +16,7 @@ import {
 } from '../queries/queries.service.js';
 import { bookingVisibleWhere } from '../bookings/bookings.service.js';
 import { resolvePeriod, createdAtFilter, type ResolvedPeriod } from './dashboard.period.js';
+import { kpiOverridesService } from './kpi-overrides.service.js';
 
 const userSelect = { id: true, fullName: true } as const;
 /** Neutral created-date filter usable across Query/Booking/Quotation wheres. */
@@ -140,7 +141,10 @@ export const dashboardService = {
         result.staffFinancials = await this.staffFinancials(auth, dateFilter, limit);
       }
     }
-    return result;
+    // Display-only KPI overrides for the restricted eligible account. Every
+    // other user receives the actual figures untouched; reports/exports never
+    // pass through this step.
+    return kpiOverridesService.applyToAnalytics(auth, result);
   },
 
   /**
@@ -369,9 +373,9 @@ export const dashboardService = {
         ...(idsByName.get(trimmedCity.toLowerCase()) ?? []),
       ].filter((id, index, all) => all.indexOf(id) === index);
       const inBoth = countryIds.filter((id) => cityIds.includes(id));
-      const resolved = (inBoth.length > 0 ? inBoth : cityIds.length > 0 ? cityIds : countryIds).filter(
-        (id, index, all) => all.indexOf(id) === index,
-      );
+      const resolved = (
+        inBoth.length > 0 ? inBoth : cityIds.length > 0 ? cityIds : countryIds
+      ).filter((id, index, all) => all.indexOf(id) === index);
       const identities = new Set(resolved.map(identityOf));
       if (resolved.length > 0 && identities.size === 1) {
         return { key: `master:${[...identities][0]}`, label: masterById.get(resolved[0]!)!.name };

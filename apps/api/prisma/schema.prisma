@@ -715,6 +715,8 @@ enum ActivityAction {
   COMPANY_PREFERENCES_UPDATED
   COMPANY_DEFAULT_TERMS_UPDATED
   COMPANY_BANK_ACCOUNT_UPDATED
+  DASHBOARD_KPI_OVERRIDES_UPDATED
+  DASHBOARD_KPI_OVERRIDES_RESET
   EMAIL_OTP_SENT
   EMAIL_VERIFIED
   LOGIN_SUCCESS
@@ -1169,6 +1171,7 @@ model Company {
   destinationExpertPresets DestinationExpertPreset[]
   calls                    Call[]
   callRecordings           CallRecording[]
+  dashboardKpiOverrides    DashboardKpiOverride[]
 
   @@index([status])
   @@index([createdAt])
@@ -1441,6 +1444,7 @@ model User {
   searchApiUsage           SearchApiUsage[]
   destinationExpertPresets DestinationExpertPreset[]
   calls                    Call[]
+  dashboardKpiOverrides    DashboardKpiOverride[]
 
   @@unique([companyId, username])
   @@index([companyId, status])
@@ -5651,4 +5655,38 @@ model HotelVoucherDocument {
   @@unique([companyId, objectKey])
   @@index([companyId, voucherId, deletedAt])
   @@map("hotel_voucher_documents")
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard KPI overrides — account-restricted, display-only custom values
+// for the dashboard KPI cards. One row per (company, user); a null column
+// means "no override for that card — show the actual calculated value".
+// These rows NEVER feed reports, exports or business calculations; they only
+// replace numbers in the dashboard analytics response for the owning user.
+// ---------------------------------------------------------------------------
+
+model DashboardKpiOverride {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  userId    String   @db.Uuid
+  enabled   Boolean  @default(false)
+
+  totalLeads     Int?
+  quotations     Int?
+  convertedLeads Int?
+  hotLeads       Int?
+  /// Percentage points, one decimal — mirrors the dashboard's percent().
+  conversionRate Decimal? @db.Decimal(5, 1)
+  /// INR amount, two decimals — mirrors money columns elsewhere.
+  agencyRevenue  Decimal? @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([companyId, userId])
+  @@map("dashboard_kpi_overrides")
 }

@@ -399,6 +399,11 @@ export function DashboardPage() {
         <div className="flex items-center gap-2">
           <LayoutDashboard className="h-5 w-5 text-brand-600" aria-hidden="true" />
           <h1 className="text-xl font-semibold">Dashboard</h1>
+          {data?.kpiOverridesActive && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              Custom values active
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex items-center">

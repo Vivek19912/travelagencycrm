@@ -316,9 +316,7 @@ describe('Phase 16 dashboard page', () => {
     await screen.findByText('Total Leads');
     await userEvent.selectOptions(screen.getByLabelText('Dashboard period'), 'THIS_MONTH');
     await waitFor(() =>
-      expect(
-        mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH')),
-      ).toBe(true),
+      expect(mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH'))).toBe(true),
     );
   });
 
@@ -389,7 +387,9 @@ describe('Phase 16 dashboard page', () => {
       operations(),
     );
     renderDashboard();
-    expect(await screen.findByText('Booking Confirmed Amount (Destination Wise)')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Booking Confirmed Amount (Destination Wise)'),
+    ).toBeInTheDocument();
     // Amounts use Indian currency formatting above each bar.
     expect(screen.getAllByText('₹1,50,000.00').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('₹80,000.00').length).toBeGreaterThanOrEqual(1);
@@ -420,9 +420,7 @@ describe('Phase 16 dashboard page', () => {
     await screen.findByText('Booking Confirmed Amount (Destination Wise)');
     await userEvent.selectOptions(screen.getByLabelText('Dashboard period'), 'THIS_MONTH');
     await waitFor(() =>
-      expect(
-        mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH')),
-      ).toBe(true),
+      expect(mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH'))).toBe(true),
     );
   });
 
@@ -432,9 +430,7 @@ describe('Phase 16 dashboard page', () => {
     await screen.findByText('Total Leads');
     await userEvent.selectOptions(screen.getByLabelText('Dashboard period'), 'THIS_MONTH');
     await waitFor(() =>
-      expect(
-        mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH')),
-      ).toBe(true),
+      expect(mock.mock.calls.some(([url]) => String(url).includes('period=THIS_MONTH'))).toBe(true),
     );
     // Travel data is period-independent: its requests never carry filter
     // params, so no selection can poison or reuse its cache entries.
@@ -518,6 +514,12 @@ describe('Phase 16 dashboard page', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
+  });
+
+  it('shows a discreet custom-values indication only when KPI overrides are active', async () => {
+    stub(analytics({ kpiOverridesActive: true }), operations());
+    renderDashboard();
+    expect(await screen.findByText('Custom values active')).toBeInTheDocument();
   });
 
   it('orders KPI cards, chart, travel, sources, then performers', async () => {
