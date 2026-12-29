@@ -516,6 +516,24 @@ describe('Phase 16 dashboard page', () => {
     expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
   });
 
+  it('renders custom lead-source counts and percentages when lead-source overrides are active', async () => {
+    stub(
+      analytics({
+        kpiOverridesActive: true,
+        leadSources: [
+          { source: 'WEBSITE', label: 'Website', count: 987, percentage: 75 },
+          { source: 'REFERRAL', label: 'Referral', count: 329, percentage: 25 },
+        ],
+      }),
+      operations(),
+    );
+    renderDashboard();
+    expect(await screen.findByText('Custom values active')).toBeInTheDocument();
+    expect(screen.getByText('Website')).toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('987')).toBeInTheDocument();
+  });
+
   it('shows a discreet custom-values indication only when KPI overrides are active', async () => {
     stub(analytics({ kpiOverridesActive: true }), operations());
     renderDashboard();

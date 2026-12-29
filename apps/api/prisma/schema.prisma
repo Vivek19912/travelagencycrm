@@ -5670,6 +5670,8 @@ model DashboardKpiOverride {
   companyId String   @db.Uuid
   userId    String   @db.Uuid
   enabled   Boolean  @default(false)
+  /// Independent KPI-cards section toggle (the master `enabled` still gates all).
+  kpiCardsEnabled Boolean @default(true)
 
   totalLeads     Int?
   quotations     Int?
@@ -5679,6 +5681,23 @@ model DashboardKpiOverride {
   conversionRate Decimal? @db.Decimal(5, 1)
   /// INR amount, two decimals — mirrors money columns elsewhere.
   agencyRevenue  Decimal? @db.Decimal(14, 2)
+
+  /// Per-source count overrides as a JSON object keyed by the stable
+  /// `LeadSource` identifiers (e.g. `{ "WEBSITE": 30, "REFERRAL": 0 }`).
+  /// Only configured (non-null) sources are stored; a missing key means that
+  /// source keeps showing its actual count. Display-only — percentages and
+  /// the chart total are recomputed from these effective counts at read time.
+  leadSourceOverrides Json?
+
+  /// Advanced display datasets (JSON). Null = section unconfigured (actuals
+  /// shown); `{ enabled, entries: [] }` = intentionally empty dataset.
+  /// Shapes: confirmed amounts `{id,destination,amount}`, top destinations
+  /// `{id,destination,enquiryCount}`, staff conversions
+  /// `{id,userId|null,displayName,totalLeads,convertedLeads,
+  /// conversionRateMode:'AUTO'|'MANUAL',conversionRate|null}`.
+  confirmedRevenueOverrides Json?
+  topDestinationOverrides   Json?
+  staffConversionOverrides  Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

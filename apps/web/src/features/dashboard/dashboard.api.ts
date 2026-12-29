@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type {
   DashboardKpiOverrideInput,
+  DashboardKpiOverrideSection,
   DashboardKpiOverridesResponse,
   DashboardPeriod,
 } from '@interscale/shared';
@@ -196,8 +197,11 @@ export function useSaveDashboardKpiOverrides() {
 export function useResetDashboardKpiOverrides() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      apiClient.post<DashboardKpiOverridesResponse>('/dashboard/kpi-overrides/reset'),
+    mutationFn: (section?: DashboardKpiOverrideSection) =>
+      apiClient.post<DashboardKpiOverridesResponse>(
+        '/dashboard/kpi-overrides/reset',
+        section ? { section } : {},
+      ),
     onSuccess: (data) => {
       queryClient.setQueryData(KPI_OVERRIDES_KEY, data);
       void queryClient.invalidateQueries({ queryKey: ['dashboard', 'analytics'] });

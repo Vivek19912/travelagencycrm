@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   PERMISSIONS,
   dashboardKpiOverrideInputSchema,
+  dashboardKpiOverrideResetSchema,
   dashboardQuerySchema,
   upcomingTravelQuerySchema,
 } from '@interscale/shared';
@@ -44,6 +45,10 @@ router.put(
   validateRequest({ body: dashboardKpiOverrideInputSchema }),
   asyncHandler(k.save),
 );
-router.post('/kpi-overrides/reset', asyncHandler(k.reset));
+router.post(
+  '/kpi-overrides/reset',
+  validateRequest({ body: dashboardKpiOverrideResetSchema }),
+  asyncHandler(k.reset),
+);
 
 export { router as dashboardRoutes };

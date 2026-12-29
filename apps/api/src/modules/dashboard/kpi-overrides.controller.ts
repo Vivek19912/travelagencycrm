@@ -25,7 +25,7 @@ export const kpiOverridesController = {
   reset: async (req: Request, res: Response) =>
     sendSuccess(
       res,
-      await kpiOverridesService.reset(auth(req), context(req)),
+      await kpiOverridesService.reset(auth(req), context(req), req.body?.section),
       'Dashboard KPI overrides reset to actual values.',
     ),
 };
