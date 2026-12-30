@@ -66,11 +66,11 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
   return (
     <div
       className={cn(
-        'relative flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border pr-3 lg:pr-5',
-        // Builder domain (expanded only): exactly 40px from the sidebar's
-        // left border, giving the wide logo the maximum available width.
-        // Collapsed rail and every other host keep the standard padding.
-        isBuilderHost && !collapsed ? 'pl-[40px]' : 'pl-3',
+        'relative flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border',
+        // Builder domain (expanded only): 12px left / 10px right padding so
+        // the wide logo fills the available sidebar width. Collapsed rail
+        // and every other host keep the standard padding.
+        isBuilderHost && !collapsed ? 'pl-3 pr-[10px]' : 'pl-3 pr-3 lg:pr-5',
       )}
     >
       {collapsed ? (
@@ -101,9 +101,10 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
           alt={isBuilderHost ? 'Travel Quotation Builder' : 'Travel Agency CRM'}
           className={
             isBuilderHost
-              ? // Full available box (width after the 40px padding, full header
-                // height); object-contain preserves the aspect ratio and the
-                // right padding keeps it clear of the collapse toggle.
+              ? // Full available box (sidebar width minus the 12px/10px
+                // padding, full header height); object-contain preserves the
+                // aspect ratio and the right padding keeps it clear of the
+                // collapse toggle on the sidebar's outer edge.
                 'block h-full w-full min-w-0 object-contain object-left'
               : 'block h-4/5 w-4/5 min-w-0 object-contain object-left'
           }
