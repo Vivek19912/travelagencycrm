@@ -114,10 +114,12 @@ describe('SidebarHeader custom-domain branding', () => {
     expect(logo).not.toBeNull();
     expect(logo).toHaveAttribute('alt', 'Travel Quotation Builder');
     expect(logo?.className).toContain('object-contain');
-    // Builder domain only: full available box (not the 80% box) between
-    // exactly 12px left and 20px right padding, aspect preserved.
-    expect(logo?.className).toContain('w-full');
-    expect(logo?.className).toContain('h-full');
+    // Builder domain only: 90% box (10% smaller than full size, not the
+    // default 80% box) between exactly 12px left and 20px right padding,
+    // aspect preserved, left-anchored and vertically centred by the row.
+    expect(logo?.className).toContain('w-[90%]');
+    expect(logo?.className).toContain('h-[90%]');
+    expect(logo?.className).not.toContain('w-full');
     expect(logo?.className).not.toContain('w-4/5');
     const headerRow = container.firstElementChild as HTMLElement;
     expect(headerRow.className).toContain('pl-3');

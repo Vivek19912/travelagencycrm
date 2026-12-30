@@ -101,11 +101,12 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
           alt={isBuilderHost ? 'Travel Quotation Builder' : 'Travel Agency CRM'}
           className={
             isBuilderHost
-              ? // Full available box (sidebar width minus the 12px/20px
-                // padding, full header height); object-contain preserves the
-                // aspect ratio and the right padding keeps it clear of the
-                // collapse toggle on the sidebar's outer edge.
-                'block h-full w-full min-w-0 object-contain object-left'
+              ? // 90% of the available box (sidebar width minus the 12px/20px
+                // padding, full header height) — exactly 10% smaller than the
+                // full-size render; object-contain preserves the aspect ratio
+                // and the right padding keeps it clear of the collapse toggle
+                // on the sidebar's outer edge.
+                'block h-[90%] w-[90%] min-w-0 object-contain object-left'
               : 'block h-4/5 w-4/5 min-w-0 object-contain object-left'
           }
         />
