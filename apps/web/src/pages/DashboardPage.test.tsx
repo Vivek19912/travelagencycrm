@@ -241,9 +241,11 @@ describe('Phase 16 dashboard page', () => {
     expect(screen.getByText('Agency Revenue')).toBeInTheDocument();
     // Agency revenue comes from the quotations metrics, formatted as INR.
     expect(screen.getByText('₹2,50,000.00')).toBeInTheDocument();
-    // The Net Profit KPI card is removed globally; the profit table stays.
+    // The Net Profit KPI card and the Top Performers — Profit Earned section
+    // are both removed globally; Conversion Rate performers remain.
     expect(screen.queryByText('Net Profit')).not.toBeInTheDocument();
-    expect(screen.getByText('Top Performers — Profit Earned')).toBeInTheDocument();
+    expect(screen.queryByText('Top Performers — Profit Earned')).not.toBeInTheDocument();
+    expect(screen.getByText('Top Performers — Conversion Rate')).toBeInTheDocument();
     // Removed KPI cards never render.
     expect(screen.queryByText('Refunds')).not.toBeInTheDocument();
     expect(screen.queryByText('Win Rate')).not.toBeInTheDocument();
@@ -474,8 +476,10 @@ describe('Phase 16 dashboard page', () => {
     // Agency Revenue (the remaining financial KPI) is unaffected.
     expect(screen.getByText('Agency Revenue')).toBeInTheDocument();
     expect(screen.getByText('₹2,50,000.00')).toBeInTheDocument();
-    // The profit breakdown table still renders.
-    expect(screen.getByText('Top Performers — Profit Earned')).toBeInTheDocument();
+    // The profit breakdown section is removed globally, even though the
+    // backend still returns staffFinancials in the payload.
+    expect(screen.queryByText('Top Performers — Profit Earned')).not.toBeInTheDocument();
+    expect(screen.getByText('Top Performers — Conversion Rate')).toBeInTheDocument();
   });
 
   it('never renders the Net Profit KPI card for a negative value', async () => {
@@ -559,7 +563,6 @@ describe('Phase 16 dashboard page', () => {
       'Lead Sources',
       'Top Destination Enquiries',
       'Top Performers — Conversion Rate',
-      'Top Performers — Profit Earned',
     ];
     let fromIndex = -1;
     for (const label of order) {

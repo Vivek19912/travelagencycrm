@@ -20,7 +20,6 @@ import {
   TrendingUp,
   Truck,
   Users,
-  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -587,7 +586,9 @@ export function DashboardPage() {
             )}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          {/* Conversion Rate performers span the full width now that the
+              Profit Earned section is removed — no empty grid slot remains. */}
+          <div>
             {caps?.canViewLeads && (
               <section className="overflow-hidden rounded-lg border bg-card shadow-card">
                 <SectionHeader
@@ -627,50 +628,6 @@ export function DashboardPage() {
                         <tr>
                           <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
                             No staff activity in this period.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-            {showFinancials && (
-              <section className="overflow-hidden rounded-lg border bg-card shadow-card">
-                <SectionHeader
-                  icon={Wallet}
-                  title="Top Performers — Profit Earned"
-                  className="bg-amber-400 text-white"
-                />
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                      <tr>
-                        <th className="px-4 py-2">#</th>
-                        <th className="px-4 py-2">Staff</th>
-                        <th className="px-4 py-2">Bookings</th>
-                        <th className="px-4 py-2">Revenue</th>
-                        <th className="px-4 py-2">Net profit</th>
-                        <th className="px-4 py-2">Margin</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {(data?.staffFinancials ?? []).map((row) => (
-                        <tr key={row.userId} className="hover:bg-slate-50">
-                          <td className="px-4 py-2 text-slate-400">{row.rank}</td>
-                          <td className="px-4 py-2 font-medium">{row.displayName}</td>
-                          <td className="px-4 py-2">{row.bookingCount}</td>
-                          <td className="px-4 py-2">{money(row.revenue)}</td>
-                          <td className="px-4 py-2 font-semibold text-emerald-700">
-                            {money(row.netProfit)}
-                          </td>
-                          <td className="px-4 py-2">{Number(row.marginPercentage).toFixed(1)}%</td>
-                        </tr>
-                      ))}
-                      {!(data?.staffFinancials ?? []).length && (
-                        <tr>
-                          <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                            No booking revenue in this period.
                           </td>
                         </tr>
                       )}
