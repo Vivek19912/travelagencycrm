@@ -109,12 +109,30 @@ describe('SidebarHeader custom-domain branding', () => {
     auth.user = {
       company: { name: 'Vacation Triangle', customDomain: { hostname: 'crm.example.com' } },
     };
-    renderWithProviders(<SidebarHeader collapsed={false} {...props} />);
+    const { container } = renderWithProviders(<SidebarHeader collapsed={false} {...props} />);
     const logo = document.querySelector('img[src="/Travel Quotation Builder Logo.png"]');
     expect(logo).not.toBeNull();
     expect(logo).toHaveAttribute('alt', 'Travel Quotation Builder');
     expect(logo?.className).toContain('object-contain');
+    // Builder domain only: full available box (not the 80% box) at exactly
+    // 40px left padding, aspect preserved, left-anchored.
+    expect(logo?.className).toContain('w-full');
+    expect(logo?.className).toContain('h-full');
+    expect(logo?.className).not.toContain('w-4/5');
+    expect((container.firstElementChild as HTMLElement).className).toContain('pl-[40px]');
     expect(document.querySelector('img[src="/new-logo.png"]')).toBeNull();
+  });
+
+  it('keeps the standard 80% logo box and padding on the default domain', () => {
+    setHost('app.travelagencycrm.in');
+    auth.user = null;
+    const { container } = renderWithProviders(<SidebarHeader collapsed={false} {...props} />);
+    const logo = container.querySelector('img[src="/new-logo.png"]') as HTMLElement;
+    expect(logo).not.toBeNull();
+    expect(logo.className).toContain('w-4/5');
+    expect(logo.className).toContain('h-4/5');
+    expect((container.firstElementChild as HTMLElement).className).toContain('pl-3');
+    expect((container.firstElementChild as HTMLElement).className).not.toContain('pl-[40px]');
   });
 
   it('shows the Travel Quotation Builder logo on the collapsed rail of that domain', () => {

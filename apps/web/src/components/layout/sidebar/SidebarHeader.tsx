@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { AppLogo } from '@/components/layout/AppLogo';
+import { cn } from '@/utils/cn';
 
 interface SidebarHeaderProps {
   collapsed: boolean;
@@ -63,7 +64,15 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
   );
 
   return (
-    <div className="relative flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border pl-3 pr-3 lg:pr-5">
+    <div
+      className={cn(
+        'relative flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border pr-3 lg:pr-5',
+        // Builder domain (expanded only): exactly 40px from the sidebar's
+        // left border, giving the wide logo the maximum available width.
+        // Collapsed rail and every other host keep the standard padding.
+        isBuilderHost && !collapsed ? 'pl-[40px]' : 'pl-3',
+      )}
+    >
       {collapsed ? (
         <div
           className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg lg:mx-0"
@@ -90,7 +99,14 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
         <img
           src={isBuilderHost ? '/Travel Quotation Builder Logo.png' : '/new-logo.png'}
           alt={isBuilderHost ? 'Travel Quotation Builder' : 'Travel Agency CRM'}
-          className="block h-4/5 w-4/5 min-w-0 object-contain object-left"
+          className={
+            isBuilderHost
+              ? // Full available box (width after the 40px padding, full header
+                // height); object-contain preserves the aspect ratio and the
+                // right padding keeps it clear of the collapse toggle.
+                'block h-full w-full min-w-0 object-contain object-left'
+              : 'block h-4/5 w-4/5 min-w-0 object-contain object-left'
+          }
         />
       )}
 
