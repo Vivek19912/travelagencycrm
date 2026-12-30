@@ -35,6 +35,11 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
   const company = user?.company;
   const customerBranding = Boolean(company && isOnCustomDomain(company.customDomain?.hostname));
   const logoUrl = customerBranding && !companyLogoFailed ? (company?.logoUrl ?? null) : null;
+  // Domain-specific branding: the additional root domain
+  // travelquotationbuilder.in serves the same app with its own logo. Exact
+  // hostname match only — every other host keeps the existing branding, and
+  // a tenant's own custom-domain logo (above) still takes precedence.
+  const isBuilderHost = window.location.hostname === 'travelquotationbuilder.in';
 
   const companyMark = logoUrl ? (
     <img
@@ -46,6 +51,12 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
         // breaking the shell.
         setCompanyLogoFailed(true);
       }}
+    />
+  ) : isBuilderHost ? (
+    <img
+      src="/Travel Quotation Builder Logo.png"
+      alt=""
+      className="h-full w-full rounded-lg object-contain"
     />
   ) : (
     <AppLogo />
@@ -77,8 +88,8 @@ export function SidebarHeader({ collapsed, onToggleCollapse, onCloseMobile }: Si
         </>
       ) : (
         <img
-          src="/new-logo.png"
-          alt="Travel Agency CRM"
+          src={isBuilderHost ? '/Travel Quotation Builder Logo.png' : '/new-logo.png'}
+          alt={isBuilderHost ? 'Travel Quotation Builder' : 'Travel Agency CRM'}
           className="block h-4/5 w-4/5 min-w-0 object-contain object-left"
         />
       )}

@@ -93,7 +93,8 @@ describe('SidebarHeader custom-domain branding', () => {
     expect(screen.getByText('Easy Tour')).toBeInTheDocument();
   });
 
-    it('truncates a long Company name without breaking the sidebar', () => {    setHost('crm.easytour.com');
+  it('truncates a long Company name without breaking the sidebar', () => {
+    setHost('crm.easytour.com');
     const longName =
       'Easy Tour and Travels Limited a very long company name that must truncate cleanly';
     auth.user = { company: { name: longName, customDomain: { hostname: 'crm.easytour.com' } } };
@@ -101,6 +102,28 @@ describe('SidebarHeader custom-domain branding', () => {
     const name = screen.getByText(longName);
     expect(name.className).toContain('truncate');
     expect(name).toHaveAttribute('title', longName);
+  });
+
+  it('shows the Travel Quotation Builder logo on travelquotationbuilder.in (expanded)', () => {
+    setHost('travelquotationbuilder.in');
+    auth.user = {
+      company: { name: 'Vacation Triangle', customDomain: { hostname: 'crm.example.com' } },
+    };
+    renderWithProviders(<SidebarHeader collapsed={false} {...props} />);
+    const logo = document.querySelector('img[src="/Travel Quotation Builder Logo.png"]');
+    expect(logo).not.toBeNull();
+    expect(logo).toHaveAttribute('alt', 'Travel Quotation Builder');
+    expect(logo?.className).toContain('object-contain');
+    expect(document.querySelector('img[src="/new-logo.png"]')).toBeNull();
+  });
+
+  it('shows the Travel Quotation Builder logo on the collapsed rail of that domain', () => {
+    setHost('travelquotationbuilder.in');
+    auth.user = null;
+    renderWithProviders(<SidebarHeader collapsed {...props} />);
+    expect(document.querySelector('img[src="/Travel Quotation Builder Logo.png"]')).not.toBeNull();
+    expect(document.querySelector('img[src="/logo.png"]')).toBeNull();
+    expect(document.querySelector('img[src="/new-logo.png"]')).toBeNull();
   });
 
   it('shows the compact mark (not the full logo) on the collapsed rail', () => {
@@ -149,8 +172,6 @@ describe('SidebarHeader custom-domain branding', () => {
     expect(toggle).toHaveAttribute('title', 'Collapse sidebar');
     cleanup();
     renderWithProviders(<SidebarHeader collapsed {...props} />);
-    expect(screen.getByRole('button', { name: 'Expand sidebar' }).className).toContain(
-      'absolute',
-    );
+    expect(screen.getByRole('button', { name: 'Expand sidebar' }).className).toContain('absolute');
   });
 });
