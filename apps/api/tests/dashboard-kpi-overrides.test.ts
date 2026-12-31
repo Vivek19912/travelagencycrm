@@ -693,4 +693,94 @@ describe('Dashboard KPI overrides (account-restricted)', () => {
     expect(res.status).toBe(403);
     expect(await db.dashboardKpiOverride.count()).toBe(0);
   });
+
+  it('applies lead page count overrides to chip counts only, list stays actual', async () => {
+    const client = await registerVerified(ELIGIBLE_EMAIL, 'Vacation Triangle');
+    await seedLead(client, { leadType: 'HOT' });
+    await seedLead(client, { leadType: 'WARM' });
+
+    const saved = await client.put('/api/dashboard/kpi-overrides', {
+      enabled: true,
+      leadPageCounts: {
+        enabled: true,
+        counts: { all: 999, hot: 0, newLead: 5, bookingConfirmed: null },
+      },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.sections.leadPageCounts).toMatchObject({
+      configured: true,
+      enabled: true,
+      counts: { all: 999, hot: 0, newLead: 5 },
+    });
+
+    const analytics = await client.get('/api/queries/analytics');
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.data.totalLeads).toBe(999);
+    expect(analytics.body.data.byLeadType).toMatchObject({ HOT: 0, WARM: 1 });
+    expect(analytics.body.data.byLeadStage).toMatchObject({ NEW_LEAD: 5 });
+    expect(analytics.body.data.leadPageCountsCustomActive).toBe(true);
+    // Actuals are echoed for settings placeholders.
+    expect(analytics.body.data.leadPageCountsActual).toMatchObject({ all: 2, hot: 1, newLead: 2 });
+
+    // Filtering still returns the actual matching records.
+    const filtered = await client.get('/api/queries?leadStage=NEW_LEAD&pageSize=100');
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.pagination.total).toBe(2);
+    expect(await db.query.count()).toBe(2);
+  });
+
+  it('lead page counts: blank preserves actual, section reset restores, others isolated', async () => {
+    const owner = await registerVerified(ELIGIBLE_EMAIL, 'Vacation Triangle');
+    await seedLead(owner, { leadType: 'HOT' });
+
+    expect(
+      (
+        await owner.put('/api/dashboard/kpi-overrides', {
+          enabled: true,
+          totalLeads: 4242,
+          leadPageCounts: { enabled: true, counts: { hot: 77, all: null } },
+        })
+      ).status,
+    ).toBe(200);
+
+    let analytics = await owner.get('/api/queries/analytics');
+    expect(analytics.body.data.totalLeads).toBe(1); // null count = actual
+    expect(analytics.body.data.byLeadType.HOT).toBe(77);
+
+    const second = await sameCompanyUser(ELIGIBLE_EMAIL, 'second4@vacation.test');
+    expect(
+      (
+        await second.put('/api/dashboard/kpi-overrides', {
+          enabled: true,
+          leadPageCounts: { enabled: true, counts: { all: 1 } },
+        })
+      ).status,
+    ).toBe(403);
+    const secondAnalytics = await second.get('/api/queries/analytics');
+    expect(secondAnalytics.body.data.totalLeads).toBe(1);
+    expect(secondAnalytics.body.data.leadPageCountsCustomActive).toBe(false);
+
+    // Section reset clears only lead page counts; KPI card override remains.
+    const reset = await owner.post('/api/dashboard/kpi-overrides/reset', {
+      section: 'leadPageCounts',
+    });
+    expect(reset.body.data.sections.leadPageCounts.configured).toBe(false);
+    analytics = await owner.get('/api/queries/analytics');
+    expect(analytics.body.data.byLeadType.HOT).toBe(1);
+    expect(analytics.body.data.leadPageCountsCustomActive).toBe(false);
+    const dash = await owner.get('/api/dashboard/analytics?period=THIS_YEAR');
+    expect(dash.body.data.leads.totalLeads).toBe(4242);
+  });
+
+  it('validates lead page count values', async () => {
+    const client = await registerVerified(ELIGIBLE_EMAIL, 'Vacation Triangle');
+    const put = (counts: unknown) =>
+      client.put('/api/dashboard/kpi-overrides', {
+        enabled: true,
+        leadPageCounts: { enabled: true, counts },
+      });
+    expect((await put({ all: -1 })).status).toBe(400);
+    expect((await put({ hot: 1.5 })).status).toBe(400);
+    expect((await put({ bogus: 3 })).status).toBe(400);
+  });
 });

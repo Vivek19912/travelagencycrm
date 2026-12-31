@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
@@ -88,12 +95,7 @@ const quotationMarginFor = (lead: Lead): string => {
   const currency = summary?.currency ?? lead.currency;
   if (!summary || margin === null || margin === undefined || margin === '') return '';
   const final = summary?.latestVersionAmount;
-  if (
-    final !== null &&
-    final !== undefined &&
-    final !== '' &&
-    Number(margin) === Number(final)
-  )
+  if (final !== null && final !== undefined && final !== '' && Number(margin) === Number(final))
     return '';
   const formatted = formatCurrency(margin, currency);
   return formatted === '' ? '' : formatted;
@@ -219,15 +221,12 @@ function TravellersInfoCell({ lead }: { lead: Lead }) {
           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /> {departureCity}
         </span>
       )}
-        <span className="leads-traveller-block leads-traveller-block--date">
-          <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-          {[
-            leadDate(lead.travelStartDate),
-            formatTravelMonthYear(lead.travelMonth, lead.travelYear),
-          ]
-            .filter(Boolean)
-            .join(' • ') || 'Flexible dates'}
-        </span>
+      <span className="leads-traveller-block leads-traveller-block--date">
+        <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+        {[leadDate(lead.travelStartDate), formatTravelMonthYear(lead.travelMonth, lead.travelYear)]
+          .filter(Boolean)
+          .join(' • ') || 'Flexible dates'}
+      </span>
       <span className="leads-traveller-block leads-traveller-block--rooms">
         {displayTravellerSummary(lead.travellerSummary) || 'No traveller details'}
       </span>
@@ -350,9 +349,7 @@ function LeadActionsCell({
           isLoading={remove.isPending}
           onClick={() => {
             if (
-              window.confirm(
-                `Permanently delete lead ${lead.queryNumber}? This cannot be undone.`,
-              )
+              window.confirm(`Permanently delete lead ${lead.queryNumber}? This cannot be undone.`)
             ) {
               remove.mutate();
             }
@@ -897,63 +894,63 @@ export function LeadsPage() {
           )}
           {showMoreMenu && (
             <div className="leads-more-wrap" ref={moreMenuRef}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="More actions"
-                  aria-haspopup="menu"
-                  aria-expanded={moreMenuOpen}
-                  aria-controls="leads-more-menu"
-                  className="leads-more-btn"
-                  onClick={() => setMoreMenuOpen((open) => !open)}
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label="More actions"
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                aria-controls="leads-more-menu"
+                className="leads-more-btn"
+                onClick={() => setMoreMenuOpen((open) => !open)}
+                onKeyDown={handleMoreMenuKeyDown}
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              {moreMenuOpen && (
+                <div
+                  id="leads-more-menu"
+                  role="menu"
+                  aria-label="More lead actions"
+                  className="leads-more-menu"
                   onKeyDown={handleMoreMenuKeyDown}
                 >
-                  <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                {moreMenuOpen && (
-                  <div
-                    id="leads-more-menu"
-                    role="menu"
-                    aria-label="More lead actions"
-                    className="leads-more-menu"
-                    onKeyDown={handleMoreMenuKeyDown}
-                  >
-                    {canCreate && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="leads-more-item"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setImportOpen(true);
-                        }}
-                      >
-                        <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Import Leads
-                      </button>
-                    )}
-                    {canExport && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="leads-more-item"
-                        disabled={exportLeads.isPending}
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          exportLeads.mutate(params);
-                        }}
-                      >
-                        {exportLeads.isPending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <Download className="h-4 w-4" aria-hidden="true" />
-                        )}{' '}
-                        {exportLeads.isPending ? 'Exporting leads…' : 'Export Leads'}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                  {canCreate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="leads-more-item"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setImportOpen(true);
+                      }}
+                    >
+                      <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Import Leads
+                    </button>
+                  )}
+                  {canExport && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="leads-more-item"
+                      disabled={exportLeads.isPending}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        exportLeads.mutate(params);
+                      }}
+                    >
+                      {exportLeads.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                      )}{' '}
+                      {exportLeads.isPending ? 'Exporting leads…' : 'Export Leads'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1199,6 +1196,9 @@ export function LeadsPage() {
               </button>
             );
           })}
+          {analytics.data?.leadPageCountsCustomActive && (
+            <span className="self-center text-xs font-medium text-amber-700">Custom counts</span>
+          )}
         </div>
 
         {leads.isLoading ? (

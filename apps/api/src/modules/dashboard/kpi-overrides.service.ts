@@ -1,4 +1,5 @@
 import {
+  LEAD_PAGE_COUNT_KEYS,
   LEAD_SOURCES,
   labelForLookup,
   type DashboardConfirmedRevenueDataset,
@@ -6,9 +7,11 @@ import {
   type DashboardKpiOverrideSection,
   type DashboardKpiOverrideValues,
   type DashboardKpiOverridesResponse,
+  type DashboardLeadPageCountsDataset,
   type DashboardLeadSourceDataset,
   type DashboardStaffConversionDataset,
   type DashboardTopDestinationDataset,
+  type LeadPageCountKey,
   type LeadSourceValue,
 } from '@interscale/shared';
 import type { AuthContext } from '../../middleware/authenticate.js';
@@ -18,8 +21,10 @@ import { activityLogsRepository } from '../activity-logs/activity-logs.repositor
 import {
   EMPTY_KPI_OVERRIDE_VALUES,
   kpiOverridesRepository,
+  leadPageCountsMap,
   leadSourceMapFromDataset,
   parseConfirmedRevenueDataset,
+  parseLeadPageCountsDataset,
   parseLeadSourceDataset,
   parseStaffConversionDataset,
   parseTopDestinationDataset,
@@ -77,6 +82,7 @@ function existingValues(row: OverrideRow): KpiOverrideValues {
     confirmedRevenue: parseConfirmedRevenueDataset(row.confirmedRevenueOverrides),
     topDestinations: parseTopDestinationDataset(row.topDestinationOverrides),
     staffConversions: parseStaffConversionDataset(row.staffConversionOverrides),
+    leadPageCounts: parseLeadPageCountsDataset(row.leadPageCountOverrides),
   };
 }
 
@@ -112,6 +118,11 @@ const toResponse = (row: OverrideRow): DashboardKpiOverridesResponse => {
       confirmedRevenue: section(values.confirmedRevenue),
       topDestinations: section(values.topDestinations),
       staffConversions: section(values.staffConversions),
+      leadPageCounts: {
+        configured: values.leadPageCounts !== null,
+        enabled: values.leadPageCounts?.enabled ?? false,
+        counts: leadPageCountsMap(values.leadPageCounts),
+      },
     },
   };
 };
@@ -140,6 +151,7 @@ const auditMetadata = (row: OverrideRow, section?: DashboardKpiOverrideSection) 
     confirmedRevenue: values.confirmedRevenue,
     topDestinations: values.topDestinations,
     staffConversions: values.staffConversions,
+    leadPageCounts: values.leadPageCounts,
   };
 };
 
@@ -209,6 +221,19 @@ function normalizeTopDestinations(
   };
 }
 
+function normalizeLeadPageCounts(
+  input: DashboardKpiOverrideInput['leadPageCounts'],
+  existing: DashboardLeadPageCountsDataset | null,
+): DashboardLeadPageCountsDataset | null {
+  if (input === undefined) return existing;
+  if (input === null) return null;
+  const counts = {} as DashboardLeadPageCountsDataset['counts'];
+  for (const key of LEAD_PAGE_COUNT_KEYS) {
+    counts[key] = input.counts[key] ?? null;
+  }
+  return { enabled: input.enabled, counts };
+}
+
 function normalizeStaffConversions(
   input: DashboardKpiOverrideInput['staffConversions'],
   existing: DashboardStaffConversionDataset | null,
@@ -276,6 +301,7 @@ export const kpiOverridesService = {
         input.staffConversions,
         existing.staffConversions,
       ),
+      leadPageCounts: normalizeLeadPageCounts(input.leadPageCounts, existing.leadPageCounts),
     };
     const row = await prisma.$transaction(async (tx) => {
       const saved = await kpiOverridesRepository.upsert(auth.companyId, auth.userId, values, tx);
@@ -332,6 +358,9 @@ export const kpiOverridesService = {
       case 'staffConversions':
         values.staffConversions = null;
         break;
+      case 'leadPageCounts':
+        values.leadPageCounts = null;
+        break;
       default:
         Object.assign(values, EMPTY_KPI_OVERRIDE_VALUES);
     }
@@ -354,6 +383,92 @@ export const kpiOverridesService = {
       return saved;
     });
     return toResponse(row);
+  },
+
+  /**
+   * Display-only replacement of the Leads page filter-chip counts for the
+   * eligible account. Only the count fields the chips read are touched
+   * (`totalLeads`, `byLeadType`, `byLeadStage`); the lead list, filtering,
+   * pagination and every other analytics figure keep actual values. The
+   * actual chip counts are always echoed as `leadPageCountsActual` so the
+   * settings editor can show true placeholders even while overrides apply.
+   */
+  async applyToLeadAnalytics<
+    T extends {
+      totalLeads: number;
+      byLeadType: Record<string, number>;
+      byLeadStage: Record<string, number>;
+    },
+  >(
+    auth: AuthContext,
+    result: T,
+  ): Promise<
+    T & {
+      leadPageCountsCustomActive: boolean;
+      leadPageCountsActual: Record<LeadPageCountKey, number>;
+    }
+  > {
+    const actual: Record<LeadPageCountKey, number> = {
+      all: result.totalLeads,
+      fresh: result.byLeadType.FRESH ?? 0,
+      hot: result.byLeadType.HOT ?? 0,
+      warm: result.byLeadType.WARM ?? 0,
+      cold: result.byLeadType.COLD ?? 0,
+      newLead: result.byLeadStage.NEW_LEAD ?? 0,
+      quotationSent: result.byLeadStage.QUOTATION_SENT ?? 0,
+      inNegotiation: result.byLeadStage.IN_NEGOTIATION ?? 0,
+      readyToBook: result.byLeadStage.READY_TO_BOOK ?? 0,
+      bookingConfirmed: result.byLeadStage.BOOKING_CONFIRMED ?? 0,
+      lost: result.byLeadStage.LOST ?? 0,
+      cancelled: result.byLeadStage.CANCELLED ?? 0,
+      invalid: result.byLeadStage.INVALID ?? 0,
+      onHold: result.byLeadStage.ON_HOLD ?? 0,
+    };
+    const inactive = {
+      ...result,
+      leadPageCountsCustomActive: false,
+      leadPageCountsActual: actual,
+    };
+    if (!(await this.isEligible(auth))) return inactive;
+    const row = await kpiOverridesRepository.findByOwner(auth.companyId, auth.userId);
+    if (!row?.enabled) return inactive;
+    const dataset = parseLeadPageCountsDataset(row.leadPageCountOverrides);
+    if (!dataset?.enabled) return inactive;
+    const counts = leadPageCountsMap(dataset);
+    if (Object.values(counts).every((value) => value === null)) return inactive;
+    const stageKey: Record<string, LeadPageCountKey> = {
+      NEW_LEAD: 'newLead',
+      QUOTATION_SENT: 'quotationSent',
+      IN_NEGOTIATION: 'inNegotiation',
+      READY_TO_BOOK: 'readyToBook',
+      BOOKING_CONFIRMED: 'bookingConfirmed',
+      LOST: 'lost',
+      CANCELLED: 'cancelled',
+      INVALID: 'invalid',
+      ON_HOLD: 'onHold',
+    };
+    const byLeadType = { ...result.byLeadType };
+    const typeKey: Record<string, LeadPageCountKey> = {
+      FRESH: 'fresh',
+      HOT: 'hot',
+      WARM: 'warm',
+      COLD: 'cold',
+    };
+    for (const [type, key] of Object.entries(typeKey)) {
+      if (counts[key] !== null) byLeadType[type] = counts[key]!;
+    }
+    const byLeadStage = { ...result.byLeadStage };
+    for (const [stage, key] of Object.entries(stageKey)) {
+      if (counts[key] !== null) byLeadStage[stage] = counts[key]!;
+    }
+    return {
+      ...result,
+      totalLeads: counts.all ?? result.totalLeads,
+      byLeadType,
+      byLeadStage,
+      leadPageCountsCustomActive: true,
+      leadPageCountsActual: actual,
+    };
   },
 
   /**

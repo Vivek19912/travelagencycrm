@@ -1,8 +1,11 @@
 import { Prisma } from '@prisma/client';
 import {
+  LEAD_PAGE_COUNT_KEYS,
   LEAD_SOURCES,
   type DashboardConfirmedRevenueDataset,
   type DashboardConfirmedRevenueEntry,
+  type DashboardLeadPageCounts,
+  type DashboardLeadPageCountsDataset,
   type DashboardLeadSourceDataset,
   type DashboardLeadSourceEntry,
   type DashboardLeadSourceOverrides,
@@ -42,6 +45,7 @@ export interface KpiOverrideValues {
   confirmedRevenue: DashboardConfirmedRevenueDataset | null;
   topDestinations: DashboardTopDestinationDataset | null;
   staffConversions: DashboardStaffConversionDataset | null;
+  leadPageCounts: DashboardLeadPageCountsDataset | null;
 }
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
@@ -59,6 +63,7 @@ const clearedValues: KpiOverrideValues = {
   confirmedRevenue: null,
   topDestinations: null,
   staffConversions: null,
+  leadPageCounts: null,
 };
 
 /** The cleared state: master off, every section unconfigured (actuals). */
@@ -195,6 +200,27 @@ export function parseStaffConversionDataset(
   return { enabled: json.enabled === true, entries };
 }
 
+/** Full lead-page count map from a stored dataset (null per key = actual). */
+export function leadPageCountsMap(
+  dataset: DashboardLeadPageCountsDataset | null,
+): DashboardLeadPageCounts {
+  return Object.fromEntries(
+    LEAD_PAGE_COUNT_KEYS.map((key) => [key, dataset?.counts[key] ?? null]),
+  ) as DashboardLeadPageCounts;
+}
+
+export function parseLeadPageCountsDataset(
+  json: Prisma.JsonValue | null | undefined,
+): DashboardLeadPageCountsDataset | null {
+  if (!isRecord(json) || !isRecord(json.counts)) return null;
+  const counts = {} as DashboardLeadPageCountsDataset['counts'];
+  for (const key of LEAD_PAGE_COUNT_KEYS) {
+    const value = json.counts[key];
+    counts[key] = isCount(value) ? value : null;
+  }
+  return { enabled: json.enabled === true, counts };
+}
+
 const toJson = <T>(value: T): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
@@ -240,6 +266,8 @@ export const kpiOverridesRepository = {
         values.topDestinations === null ? Prisma.DbNull : toJson(values.topDestinations),
       staffConversionOverrides:
         values.staffConversions === null ? Prisma.DbNull : toJson(values.staffConversions),
+      leadPageCountOverrides:
+        values.leadPageCounts === null ? Prisma.DbNull : toJson(values.leadPageCounts),
     };
     return client.dashboardKpiOverride.upsert({
       where: { companyId_userId: { companyId, userId } },

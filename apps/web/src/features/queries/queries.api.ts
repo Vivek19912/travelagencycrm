@@ -180,6 +180,10 @@ export interface Analytics {
   winRate: number;
   byLeadType: Record<string, number>;
   byLeadStage: Record<string, number>;
+  /** True when the eligible account's Lead Page Counts overrides are displayed. */
+  leadPageCountsCustomActive?: boolean;
+  /** Actual (pre-override) chip counts keyed by Lead Page Count keys. */
+  leadPageCountsActual?: Partial<Record<string, number>>;
 }
 export interface Page<T> {
   data: T[];

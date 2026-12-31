@@ -44,8 +44,37 @@ const kpiData = {
     confirmedRevenue: { configured: false, enabled: false, entries: [] },
     topDestinations: { configured: false, enabled: false, entries: [] },
     staffConversions: { configured: false, enabled: false, entries: [] },
+    leadPageCounts: {
+      configured: false,
+      enabled: false,
+      counts: {
+        all: null,
+        fresh: null,
+        hot: null,
+        warm: null,
+        cold: null,
+        newLead: null,
+        quotationSent: null,
+        inNegotiation: null,
+        readyToBook: null,
+        bookingConfirmed: null,
+        lost: null,
+        cancelled: null,
+        invalid: null,
+        onHold: null,
+      },
+    },
   },
 };
+
+vi.mock('@/features/queries/queries.api', () => ({
+  useLeadAnalytics: () => ({
+    data: {
+      leadPageCountsActual: { all: 42, hot: 3, newLead: 40 },
+      leadPageCountsCustomActive: false,
+    },
+  }),
+}));
 
 vi.mock('@/features/dashboard/dashboard.api', () => ({
   useDashboardKpiOverrides: () => ({
@@ -111,7 +140,7 @@ describe('Dashboard KPI settings tab', () => {
     expect(screen.queryByText('Dashboard KPI Settings')).not.toBeInTheDocument();
   });
 
-  it('renders all five sections', () => {
+  it('renders all six sections', () => {
     renderWithProviders(<DashboardKpiSettingsTab />);
     for (const heading of [
       'KPI Cards',
@@ -119,9 +148,28 @@ describe('Dashboard KPI settings tab', () => {
       'Booking Confirmed Amount (Destination Wise)',
       'Top Destination Enquiries',
       'Top Performers — Conversion Rate',
+      'Lead Page Counts',
     ]) {
       expect(screen.getByText(heading)).toBeInTheDocument();
     }
+  });
+
+  it('saves lead page count overrides with actual placeholders, zero valid', async () => {
+    renderWithProviders(<DashboardKpiSettingsTab />);
+    await userEvent.click(screen.getByLabelText('Enable custom KPI values'));
+    await userEvent.click(screen.getByLabelText('Enable Lead Page Counts'));
+    expect(screen.getByLabelText('All')).toHaveAttribute('placeholder', 'Actual: 42');
+    await userEvent.type(screen.getByLabelText('All'), '999');
+    await userEvent.type(screen.getByLabelText('Hot'), '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    expect(savedPayload()).toMatchObject({
+      enabled: true,
+      leadPageCounts: {
+        enabled: true,
+        counts: { all: 999, hot: 0, fresh: null, newLead: null },
+      },
+    });
   });
 
   it('saves KPI-card and lead-source overrides, treating zero as valid', async () => {
@@ -239,8 +287,11 @@ describe('Dashboard KPI settings tab', () => {
   it('section reset targets only that section', async () => {
     renderWithProviders(<DashboardKpiSettingsTab />);
     const resetButtons = screen.getAllByRole('button', { name: 'Reset to Actual Values' });
-    // Order: KPI Cards, Lead Sources, Confirmed, Top Destinations, Staff, Global.
+    // Order: KPI Cards, Lead Sources, Confirmed, Top Destinations, Staff,
+    // Lead Page Counts, Global.
     await userEvent.click(resetButtons[1]!);
     expect(state.resetMutate).toHaveBeenCalledWith('leadSources', expect.anything());
+    await userEvent.click(resetButtons[5]!);
+    expect(state.resetMutate).toHaveBeenCalledWith('leadPageCounts', expect.anything());
   });
 });

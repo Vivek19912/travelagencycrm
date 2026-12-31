@@ -18,7 +18,12 @@ import type { AuthContext } from '../../middleware/authenticate.js';
 import { prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 import { normalizeEmail, normalizePhone } from '../../utils/normalize.js';
-import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+  ConflictError,
+} from '../../utils/errors.js';
 import { resolvePagination } from '../../utils/pagination.js';
 import { localDayBounds, zonedTimeToUtc } from '../../utils/timezone.js';
 import { permissionsService } from '../auth/permissions.service.js';
@@ -27,6 +32,7 @@ import {
   friendlyPublicSlugBaseUrl,
 } from '../custom-domains/custom-domain.service.js';
 import { getVisibleCustomer, recalculateCustomerMetrics } from '../customers/customers.service.js';
+import { kpiOverridesService } from '../dashboard/kpi-overrides.service.js';
 import { reminderProcessor } from '../reminders/reminder-processor.service.js';
 
 export type RequestContext = { ipAddress: string | null; userAgent: string | null };
@@ -1094,10 +1100,7 @@ export const queriesService = {
       // A quotation/booking linked between the pre-check and the delete trips
       // the Restrict FK (P2003). Report it as a 409, never a 500, with no
       // partial changes (the transaction rolls back).
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2003'
-      )
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003')
         throw new ConflictError(
           'Cannot delete this lead because linked quotations or bookings exist.',
         );
@@ -1459,7 +1462,7 @@ export const queriesService = {
           _count: { leadStage: true },
         }),
       ]);
-    return {
+    const actual = {
       totalLeads: total,
       newLeads,
       qualifiedLeads: qualified,
@@ -1483,6 +1486,9 @@ export const queriesService = {
         ]),
       ),
     };
+    // Leads-page chip counts only (display-only, eligible account): the
+    // list/filter queries above and every other figure stay actual.
+    return kpiOverridesService.applyToLeadAnalytics(auth, actual);
   },
   async notes(auth: AuthContext, id: string) {
     await getVisible(auth, id);

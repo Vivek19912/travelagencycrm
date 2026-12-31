@@ -2,12 +2,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   DASHBOARD_KPI_DEFINITIONS,
   DASHBOARD_KPI_KEYS,
+  LEAD_PAGE_COUNT_KEYS,
+  LEAD_PAGE_COUNT_LABELS,
   LEAD_SOURCES,
   labelForLookup,
   type DashboardKpiKey,
   type DashboardKpiOverrideInput,
   type DashboardKpiOverrideSection,
   type DashboardStaffRateMode,
+  type LeadPageCountKey,
   type LeadSourceValue,
 } from '@interscale/shared';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +22,7 @@ import {
 } from '@/features/dashboard/dashboard.api';
 import { useAllDestinations } from '@/features/masters/masters.api';
 import { useUsers } from '@/features/users/users.api';
+import { useLeadAnalytics } from '@/features/queries/queries.api';
 
 const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm';
 const card = 'rounded-xl border bg-card p-5 shadow-sm space-y-4';
@@ -27,6 +31,11 @@ const smallButton =
   'rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40';
 
 type FormValues = Record<DashboardKpiKey, string>;
+type LeadCountFormValues = Record<LeadPageCountKey, string>;
+
+const emptyLeadCountForm: LeadCountFormValues = Object.fromEntries(
+  LEAD_PAGE_COUNT_KEYS.map((key) => [key, '']),
+) as LeadCountFormValues;
 type LeadSourceFormValues = Record<LeadSourceValue, string>;
 
 const emptyForm: FormValues = {
@@ -198,6 +207,11 @@ export function DashboardKpiSettingsTab() {
   const [staffEnabled, setStaffEnabled] = useState(false);
   const [staffConfigured, setStaffConfigured] = useState(false);
 
+  const leadAnalytics = useLeadAnalytics(new URLSearchParams());
+  const [leadCountValues, setLeadCountValues] = useState<LeadCountFormValues>(emptyLeadCountForm);
+  const [leadCountEnabled, setLeadCountEnabled] = useState(false);
+  const [leadCountConfigured, setLeadCountConfigured] = useState(false);
+
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -261,6 +275,17 @@ export function DashboardKpiSettingsTab() {
         manualRate: entry.conversionRate?.toString() ?? '',
       })),
     );
+
+    setLeadCountConfigured(sections?.leadPageCounts.configured ?? false);
+    setLeadCountEnabled(sections?.leadPageCounts.enabled ?? false);
+    setLeadCountValues(
+      Object.fromEntries(
+        LEAD_PAGE_COUNT_KEYS.map((key) => [
+          key,
+          sections?.leadPageCounts.counts[key]?.toString() ?? '',
+        ]),
+      ) as LeadCountFormValues,
+    );
   }, [settings.data]);
 
   if (settings.isLoading) return <div className="h-64 animate-pulse rounded-xl bg-card" />;
@@ -268,6 +293,8 @@ export function DashboardKpiSettingsTab() {
 
   const actualLeadCount = (source: LeadSourceValue) =>
     analytics.data?.leadSources?.find((row) => row.source === source)?.count;
+  const actualLeadPageCount = (key: LeadPageCountKey) =>
+    leadAnalytics.data?.leadPageCountsActual?.[key];
   const destinationOptions = (destinations.data?.data ?? []).map((destination) => destination.name);
   const employeeOptions = employees.data?.data ?? [];
 
@@ -382,6 +409,16 @@ export function DashboardKpiSettingsTab() {
       });
     }
 
+    // Lead Page Counts: per-chip badge counts (blank = actual, 0 = valid).
+    const leadPageCounts = {} as Record<LeadPageCountKey, number | null>;
+    let hasLeadPageCountValue = false;
+    for (const key of LEAD_PAGE_COUNT_KEYS) {
+      const result = parseCount(leadCountValues[key], LEAD_PAGE_COUNT_LABELS[key]);
+      if (typeof result === 'string') return fail(result);
+      leadPageCounts[key] = result;
+      if (result !== null) hasLeadPageCountValue = true;
+    }
+
     setValidationError(null);
     const payload: DashboardKpiOverrideInput = {
       enabled,
@@ -400,6 +437,10 @@ export function DashboardKpiSettingsTab() {
       staffConversions:
         staffConfigured || staffList.length
           ? { enabled: staffEnabled, entries: staffList }
+          : undefined,
+      leadPageCounts:
+        leadCountConfigured || hasLeadPageCountValue
+          ? { enabled: leadCountEnabled, counts: leadPageCounts }
           : undefined,
     };
     save.mutate(payload);
@@ -424,6 +465,9 @@ export function DashboardKpiSettingsTab() {
         setStaffEntries([]);
         setStaffEnabled(false);
         setStaffConfigured(false);
+        setLeadCountValues(emptyLeadCountForm);
+        setLeadCountEnabled(false);
+        setLeadCountConfigured(false);
       },
     });
 
@@ -979,6 +1023,49 @@ export function DashboardKpiSettingsTab() {
         >
           Add performer
         </button>
+      </SectionShell>
+
+      {/* 6 — Lead Page Counts */}
+      <SectionShell
+        title="Lead Page Counts"
+        description="Count badges on the Leads page (type and stage filter chips). Display-only — clicking a chip always shows the actual matching leads."
+        enabled={leadCountEnabled}
+        onToggle={setLeadCountEnabled}
+        masterEnabled={enabled}
+        resetting={reset.isPending}
+        onReset={() =>
+          sectionReset('leadPageCounts', () => {
+            setLeadCountValues(emptyLeadCountForm);
+            setLeadCountConfigured(false);
+            setLeadCountEnabled(false);
+          })
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {LEAD_PAGE_COUNT_KEYS.map((key) => (
+            <label key={key} className="block space-y-1 text-sm">
+              <span className="font-medium text-slate-700">{LEAD_PAGE_COUNT_LABELS[key]}</span>
+              <input
+                aria-label={LEAD_PAGE_COUNT_LABELS[key]}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step="1"
+                placeholder={
+                  actualLeadPageCount(key) !== undefined
+                    ? `Actual: ${actualLeadPageCount(key)}`
+                    : 'Actual value'
+                }
+                className={input}
+                value={leadCountValues[key]}
+                disabled={!enabled || !leadCountEnabled}
+                onChange={(event) =>
+                  setLeadCountValues((current) => ({ ...current, [key]: event.target.value }))
+                }
+              />
+            </label>
+          ))}
+        </div>
       </SectionShell>
 
       {validationError && (

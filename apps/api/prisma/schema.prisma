@@ -5699,6 +5699,12 @@ model DashboardKpiOverride {
   topDestinationOverrides   Json?
   staffConversionOverrides  Json?
 
+  /// Lead Page Counts dataset (JSON): `{ enabled, counts: { all, fresh, ... } }`
+  /// keyed by the Leads-page chip identifiers. Null = unconfigured (actual
+  /// badge counts shown); a null count keeps that chip's actual value.
+  /// Display-only — lead filtering/sorting always uses actual records.
+  leadPageCountOverrides Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -10,6 +10,8 @@ Applies to the migrations:
   `kpiCardsEnabled` boolean + `confirmedRevenueOverrides`,
   `topDestinationOverrides`, `staffConversionOverrides` JSONB columns;
   re-asserts `leadSourceOverrides` idempotently; no enum changes)
+- `20261231120000_dashboard_kpi_lead_page_counts` (additive:
+  `leadPageCountOverrides` JSONB column; no enum changes)
 
 ## Ownership background (why this file exists)
 
@@ -93,6 +95,21 @@ Existing saved KPI-card and lead-source overrides are preserved: the new
 columns are nullable/defaulted and previously applied migrations are never
 edited.
 
+## Lead Page Counts migration (`20261231120000_dashboard_kpi_lead_page_counts`)
+
+Additive single column, owner-run exactly like the sections above:
+
+```bash
+psql 'postgresql://travelcrm:<owner-password>@<host>:<port>/<db>' \
+  -v ON_ERROR_STOP=1 -c \
+  'ALTER TABLE "dashboard_kpi_overrides" ADD COLUMN IF NOT EXISTS "leadPageCountOverrides" JSONB;'
+npx prisma migrate resolve --applied 20261231120000_dashboard_kpi_lead_page_counts \
+  --schema apps/api/prisma/schema.prisma
+```
+
+Existing saved overrides are preserved (nullable column; previously applied
+migrations are never edited).
+
 ## Verify (as travelcrm_app, the runtime user)
 
 ```sql
@@ -101,13 +118,13 @@ FROM information_schema.columns
 WHERE table_name = 'dashboard_kpi_overrides'
   AND column_name IN (
     'leadSourceOverrides', 'kpiCardsEnabled', 'confirmedRevenueOverrides',
-    'topDestinationOverrides', 'staffConversionOverrides'
+    'topDestinationOverrides', 'staffConversionOverrides', 'leadPageCountOverrides'
   );
 
 SELECT has_table_privilege('travelcrm_app', 'dashboard_kpi_overrides', 'SELECT,INSERT,UPDATE,DELETE');
 ```
 
-Expected: one row (`leadSourceOverrides` / `jsonb`) and `t`.
+Expected: one row per column above (`jsonb`/`boolean`) and `t`.
 
 ## Deploy order
 

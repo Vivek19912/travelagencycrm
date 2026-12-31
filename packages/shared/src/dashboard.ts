@@ -329,6 +329,78 @@ export const dashboardStaffConversionDatasetSchema = z
 export type DashboardStaffConversionEntry = z.infer<typeof dashboardStaffConversionEntrySchema>;
 export type DashboardStaffConversionDataset = z.infer<typeof dashboardStaffConversionDatasetSchema>;
 
+/**
+ * Lead Page Counts section: custom values for the count badges (filter
+ * chips) on the Leads page. Keys mirror the chips exactly — `all` is the
+ * total, the four type keys map to lead types, the rest to lead stages.
+ * Display-only: filtering always returns the actual matching records.
+ */
+export const LEAD_PAGE_COUNT_KEYS = [
+  'all',
+  'fresh',
+  'hot',
+  'warm',
+  'cold',
+  'newLead',
+  'quotationSent',
+  'inNegotiation',
+  'readyToBook',
+  'bookingConfirmed',
+  'lost',
+  'cancelled',
+  'invalid',
+  'onHold',
+] as const;
+export type LeadPageCountKey = (typeof LEAD_PAGE_COUNT_KEYS)[number];
+
+export const LEAD_PAGE_COUNT_LABELS: Record<LeadPageCountKey, string> = {
+  all: 'All',
+  fresh: 'Fresh',
+  hot: 'Hot',
+  warm: 'Warm',
+  cold: 'Cold',
+  newLead: 'New Lead',
+  quotationSent: 'Quotation Sent',
+  inNegotiation: 'In Negotiation',
+  readyToBook: 'Ready To Book',
+  bookingConfirmed: 'Booking Confirmed',
+  lost: 'Lost',
+  cancelled: 'Cancelled',
+  invalid: 'Invalid',
+  onHold: 'On Hold',
+};
+
+const leadPageCountValue = z
+  .number()
+  .int('Count must be a whole number.')
+  .min(0, 'Count cannot be negative.')
+  .max(2_147_483_647)
+  .nullable()
+  .optional();
+
+export const dashboardLeadPageCountsSchema = z.object({
+  enabled: z.boolean(),
+  counts: z.object({
+    all: leadPageCountValue,
+    fresh: leadPageCountValue,
+    hot: leadPageCountValue,
+    warm: leadPageCountValue,
+    cold: leadPageCountValue,
+    newLead: leadPageCountValue,
+    quotationSent: leadPageCountValue,
+    inNegotiation: leadPageCountValue,
+    readyToBook: leadPageCountValue,
+    bookingConfirmed: leadPageCountValue,
+    lost: leadPageCountValue,
+    cancelled: leadPageCountValue,
+    invalid: leadPageCountValue,
+    onHold: leadPageCountValue,
+  }),
+});
+export type DashboardLeadPageCountsDataset = z.infer<typeof dashboardLeadPageCountsSchema>;
+/** Full per-key count map as returned by the API (null = actual). */
+export type DashboardLeadPageCounts = Record<LeadPageCountKey, number | null>;
+
 /** Sections that can be enabled/disabled and reset independently. */
 export const DASHBOARD_KPI_OVERRIDE_SECTIONS = [
   'kpiCards',
@@ -336,6 +408,7 @@ export const DASHBOARD_KPI_OVERRIDE_SECTIONS = [
   'confirmedRevenue',
   'topDestinations',
   'staffConversions',
+  'leadPageCounts',
 ] as const;
 export type DashboardKpiOverrideSection = (typeof DASHBOARD_KPI_OVERRIDE_SECTIONS)[number];
 
@@ -372,6 +445,7 @@ export const dashboardKpiOverrideInputSchema = z.object({
   confirmedRevenue: dashboardConfirmedRevenueDatasetSchema.nullable().optional(),
   topDestinations: dashboardTopDestinationDatasetSchema.nullable().optional(),
   staffConversions: dashboardStaffConversionDatasetSchema.nullable().optional(),
+  leadPageCounts: dashboardLeadPageCountsSchema.nullable().optional(),
 });
 
 export type DashboardKpiOverrideInput = z.infer<typeof dashboardKpiOverrideInputSchema>;
@@ -411,6 +485,11 @@ export interface DashboardKpiOverridesResponse {
       configured: boolean;
       enabled: boolean;
       entries: DashboardStaffConversionEntry[];
+    };
+    leadPageCounts: {
+      configured: boolean;
+      enabled: boolean;
+      counts: DashboardLeadPageCounts;
     };
   };
 }

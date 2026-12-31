@@ -532,16 +532,19 @@ describe('Phase 16 dashboard page', () => {
       operations(),
     );
     renderDashboard();
-    expect(await screen.findByText('Custom values active')).toBeInTheDocument();
-    expect(screen.getByText('Website')).toBeInTheDocument();
+    // The heading badge was removed: no badge next to the Dashboard title,
+    // while custom values themselves still render.
+    expect(screen.queryByText('Custom values active')).not.toBeInTheDocument();
+    expect(await screen.findByText('Website')).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
     expect(screen.getByText('987')).toBeInTheDocument();
   });
 
-  it('shows a discreet custom-values indication only when KPI overrides are active', async () => {
+  it('never renders a custom-values badge next to the Dashboard heading', async () => {
     stub(analytics({ kpiOverridesActive: true }), operations());
     renderDashboard();
-    expect(await screen.findByText('Custom values active')).toBeInTheDocument();
+    await screen.findByText('Total Leads');
+    expect(screen.queryByText('Custom values active')).not.toBeInTheDocument();
   });
 
   it('orders KPI cards, chart, travel, sources, then performers', async () => {
