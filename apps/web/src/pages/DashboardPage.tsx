@@ -22,12 +22,27 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  DASHBOARD_PERIODS,
-  DASHBOARD_PERIOD_LABELS,
-  labelForLookup,
-  type DashboardPeriod,
-} from '@interscale/shared';
+import { DASHBOARD_PERIOD_LABELS, labelForLookup, type DashboardPeriod } from '@interscale/shared';
+
+/**
+ * Dashboard filter order: Maximum (the existing ALL_TIME backend period, no
+ * date restriction) first and default, then the relative ranges. Local to
+ * the Dashboard page — Reports keeps using the shared period list as-is.
+ */
+const DASHBOARD_FILTER_OPTIONS: DashboardPeriod[] = [
+  'ALL_TIME',
+  'TODAY',
+  'THIS_WEEK',
+  'THIS_MONTH',
+  'THIS_QUARTER',
+  'THIS_YEAR',
+  'LAST_30_DAYS',
+  'LAST_90_DAYS',
+  'CUSTOM',
+];
+
+const dashboardPeriodLabel = (value: DashboardPeriod) =>
+  value === 'ALL_TIME' ? 'Maximum' : DASHBOARD_PERIOD_LABELS[value];
 import { MetricInfoTooltip } from '@/components/ui/Tooltip';
 import { DonutChart } from '@/components/charts/DonutChart';
 import { ChartLegend } from '@/components/charts/ChartLegend';
@@ -358,10 +373,10 @@ export function OperationsDashboard({ params }: { params: DashboardParams }) {
 }
 
 export function DashboardPage() {
-  const [period, setPeriod] = useState<DashboardPeriod>('THIS_YEAR');
+  const [period, setPeriod] = useState<DashboardPeriod>('ALL_TIME');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [applied, setApplied] = useState<DashboardParams>({ period: 'THIS_YEAR' });
+  const [applied, setApplied] = useState<DashboardParams>({ period: 'ALL_TIME' });
 
   const analytics = useDashboardAnalytics(applied);
 
@@ -411,9 +426,9 @@ export function DashboardPage() {
               value={period}
               onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}
             >
-              {DASHBOARD_PERIODS.map((value) => (
+              {DASHBOARD_FILTER_OPTIONS.map((value) => (
                 <option key={value} value={value}>
-                  {DASHBOARD_PERIOD_LABELS[value]}
+                  {dashboardPeriodLabel(value)}
                 </option>
               ))}
             </select>

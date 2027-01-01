@@ -295,6 +295,27 @@ describe('Phase 16 dashboard page', () => {
     expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
   });
 
+  it('defaults to Maximum (ALL_TIME) with Maximum first in the filter order', async () => {
+    const mock = stub(analytics(), operations());
+    renderDashboard();
+    await screen.findByText('Total Leads');
+    const select = screen.getByLabelText('Dashboard period') as HTMLSelectElement;
+    expect(select.value).toBe('ALL_TIME');
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      'Maximum',
+      'Today',
+      'This week',
+      'This month',
+      'This quarter',
+      'This year',
+      'Last 30 days',
+      'Last 90 days',
+      'Custom range',
+    ]);
+    // The initial fetch uses the ALL_TIME period.
+    expect(mock.mock.calls.some(([url]) => String(url).includes('period=ALL_TIME'))).toBe(true);
+  });
+
   it('exposes the period selector and custom range fields', async () => {
     const mock = stub(analytics(), operations());
     renderDashboard();
@@ -334,7 +355,7 @@ describe('Phase 16 dashboard page', () => {
     await userEvent.type(screen.getByLabelText('Custom from date'), '2026-01-01');
     expect(screen.getByRole('alert')).toHaveTextContent(/both a start and an end date/i);
     expect(mock.mock.calls.some(([url]) => String(url).includes('period=CUSTOM'))).toBe(false);
-    // The previous applied filter (THIS_YEAR) is still displayed, flagged by the message.
+    // The previous applied filter (Maximum/ALL_TIME) is still displayed, flagged by the message.
     expect(screen.getByText('Total Leads')).toBeInTheDocument();
   });
 
